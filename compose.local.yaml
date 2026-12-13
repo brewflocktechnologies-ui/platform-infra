@@ -22,9 +22,8 @@ services:
     volumes:
       # Routes to services running on the host instead of in a container
       - ./traefik/routes:/etc/traefik/dynamic:ro
-    extra_hosts:
-      # Already present on Docker Desktop; needed on plain Linux Docker
-      - "host.docker.internal:host-gateway"
+    # No extra_hosts: Docker Desktop and Rancher Desktop provide host.docker.internal, and a
+    # host-gateway mapping overrides it with the Linux VM. Plain Linux Docker needs one added.
     labels:
       - traefik.enable=true
       - traefik.http.routers.traefik-dashboard.rule=Host(`traefik.platform.localhost`)
