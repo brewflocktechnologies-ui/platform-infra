@@ -4,18 +4,37 @@ One instance of everything the platform needs: Postgres, the Traefik gateway, NA
 
 ## Start on a new machine
 
-Needs Git, Docker, and access to the platform's GitHub repositories.
+### 1. Install
+
+| Tool | Needed for |
+|---|---|
+| Git (on Windows it includes Git Bash) | Cloning, the test-data script |
+| Docker Desktop, running | The whole stack |
+| JDK 25 and Maven | Running `platform-core` from source |
+| Node.js, Bruno (optional) | End-to-end script, manual requests |
+
+You also need access to the platform's GitHub repositories. Ports 80 and 5432 must be free: stop any local web server or PostgreSQL.
+
+### 2. Clone this repository
+
+The folder layout matters, so start from an empty platform folder:
 
 ```powershell
-git clone <this repository> INFRA\platform-infra
+mkdir AGENTICAI-SUPPORT-PLATFORM
+cd AGENTICAI-SUPPORT-PLATFORM
+git clone https://github.com/brewflocktechnologies-ui/platform-infra.git INFRA\platform-infra
 cd INFRA\platform-infra
-.\scripts\bootstrap.ps1 -WithCore
-docker compose up -d
 ```
 
-On macOS or Linux use `./scripts/bootstrap.sh --with-core`.
+### 3. Set up
 
-`bootstrap` clones `platform-db` (and, if asked, `platform-core`) into the platform layout, creates `.env` with generated secrets and, for `platform-core`, a matching `.env`. Running it again changes nothing you have set.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -WithCore
+```
+
+On macOS or Linux use `bash scripts/bootstrap.sh --with-core`, and `bash scripts/...` for the other scripts.
+
+`bootstrap` clones `platform-db` (and, with `-WithCore`, `platform-core`), creates `.env` with generated secrets and a matching `.env` for `platform-core`. No secrets need to be shared between people. Running it again changes nothing you have set.
 
 ```
 <platform folder>/
@@ -23,6 +42,45 @@ On macOS or Linux use `./scripts/bootstrap.sh --with-core`.
   DB/platform-db          migrations and roles are read from here
   BE/platform-core
 ```
+
+### 4. Start the platform
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+The first run downloads and builds images, and creates the database tables and roles. Wait until the services are healthy.
+
+### 5. Run the API
+
+```powershell
+cd ..\..\BE\platform-core
+mvn spring-boot:run -Plocal
+```
+
+It works if `http://api.platform.localhost/swagger-ui/index.html` loads.
+
+### 6. Try chat
+
+The database `mydb` starts without inboxes or agents. In Git Bash, from `platform-core`, create the demo database `platform_e2e`:
+
+```bash
+bash dev-tools/e2e/setup-db.sh
+```
+
+Stop the app and start it against that database (PowerShell):
+
+```powershell
+$env:DB_URL = "jdbc:postgresql://localhost:5432/platform_e2e?socketTimeout=90"; mvn spring-boot:run -Plocal
+```
+
+Open both pages and set the agent to Online:
+
+- Customer: `http://api.platform.localhost/simulator/client.html?inbox=11111111-1111-4111-8111-111111111111`
+- Agent: `http://api.platform.localhost/simulator/agent.html?agent=aaaaaaa1-0000-4000-8000-000000000001`
+
+`Remove-Item env:DB_URL` returns the shell to `mydb`. More in `platform-core`, `docs/chat/README.md`.
 
 ## Everyday commands
 

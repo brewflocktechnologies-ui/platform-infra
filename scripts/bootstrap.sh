@@ -35,6 +35,7 @@ env_file() {
 
 # Sets a key only if it is empty. The secrets are hex, so they are safe in a sed replacement.
 fill() {
+    grep -q "^$2=$(printf '\r')\{0,1\}\$" "$1" || return 0
     sed "s|^$2=\(\r\{0,1\}\)\$|$2=$3\1|" "$1" >"$1.tmp" && mv "$1.tmp" "$1"
 }
 
