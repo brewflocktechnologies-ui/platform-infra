@@ -1,0 +1,138 @@
+# The platform's infrastructure, one instance of each, the same in every environment.
+# Environment differences live in an overlay (compose.local.yaml, later compose.vps.yaml) and in .env,
+# which also selects the files through COMPOSE_FILE. Nothing here publishes a port.
+#
+#   docker compose up -d
+#
+# Services plug in two ways:
+#   1. Container: join the external network "platform-local" and set traefik.* labels.
+#   2. Process on the developer's machine: add a route file in traefik/routes.
+name: platform-local
+
+services:
+  # The one Postgres server. platform-db owns what is inside it: schema, migrations, roles.
+  # track_io_timing and log_min_duration_statement: block read/write times, and log statements over 500 ms.
+  postgres:
+    image: postgres:18-alpine
+    container_name: platform-db-local
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: mydb
+      PGDATA: /var/lib/postgresql/data/pgdata
+    command: ["postgres", "-c", "track_io_timing=on", "-c", "log_min_duration_statement=500"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - platform-db-net
+    restart: unless-stopped
+
+  # One-off: pending ddl and dml migrations, run by platform-db's own migrator.
+  db-migrate:
+    image: ${MIGRATOR_IMAGE:-platform-db-migrator:local}
+    command: ["--action", "migrate"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-mydb}
+      DB_USER: postgres
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - platform-db-net
+
+  # One-off, after the migrations: roles, passwords, grants and session limits (platform-db's
+  # roles.sql, safe to repeat). Without it a new database has no platform_app login.
+  db-roles:
+    image: postgres:18-alpine
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        psql -h postgres -U postgres -d "$$DB_NAME" -q -v ON_ERROR_STOP=1
+        -v app_password="$$APP_PASSWORD" -v migrator_password="$$MIGRATOR_PASSWORD" -f /bootstrap/roles.sql
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:-mydb}
+      APP_PASSWORD: ${PLATFORM_APP_PASSWORD:?Set PLATFORM_APP_PASSWORD in .env}
+      MIGRATOR_PASSWORD: ${PLATFORM_MIGRATOR_PASSWORD:?Set PLATFORM_MIGRATOR_PASSWORD in .env}
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+    networks:
+      - platform-db-net
+
+  traefik:
+    image: traefik:v3.8.2
+    container_name: platform-traefik
+    restart: unless-stopped
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - platform-local
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Durable event log between the services and realtime delivery.
+  nats:
+    image: nats:2-alpine
+    container_name: platform-nats
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - nats_data:/data
+    networks:
+      - platform-local
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Delivers realtime events to browsers. Only /connection (WebSocket) goes through the gateway.
+  centrifugo:
+    image: centrifugo/centrifugo:v6
+    container_name: platform-centrifugo
+    restart: unless-stopped
+    command: ["centrifugo", "-c", "/centrifugo/config.json"]
+    environment:
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?Set CENTRIFUGO_API_KEY in .env}
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:?Set CENTRIFUGO_TOKEN_SECRET in .env}
+    volumes:
+      - ./centrifugo/config.json:/centrifugo/config.json:ro
+    networks:
+      - platform-local
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.centrifugo.rule=Host(`${API_HOST:-api.platform.localhost}`) && PathPrefix(`/connection`)
+      - traefik.http.routers.centrifugo.entrypoints=web
+      - traefik.http.routers.centrifugo.priority=1000
+      - traefik.http.services.centrifugo.loadbalancer.server.port=8000
+
+volumes:
+  # Fixed names, so data survives a change of folder or project name
+  postgres_data:
+    name: platform-db_postgres_data
+  nats_data:
+    name: platform-local_nats_data
+
+networks:
+  platform-local:
+    name: platform-local
+  platform-db-net:
+    name: platform-db_platform-db-net

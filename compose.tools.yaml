@@ -1,0 +1,37 @@
+# Developer and CI tools, never on a server. Memory heavy, so they start only on request:
+#   docker compose --profile tools up -d
+services:
+  # Code quality, shared by every repository. http://localhost:9001
+  sonarqube:
+    image: sonarqube:community
+    container_name: platform-sonarqube
+    profiles: ["tools"]
+    mem_limit: 3g
+    ports:
+      - "127.0.0.1:9001:9000"
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+
+  # Contract testing against OpenAPI. http://localhost:8585
+  microcks:
+    image: quay.io/microcks/microcks-uber:latest
+    container_name: platform-microcks
+    profiles: ["tools"]
+    mem_limit: 1g
+    ports:
+      - "127.0.0.1:8585:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  # The names they were first created under, so projects and tokens are still there
+  sonarqube_data:
+    name: platform-core-service_sonarqube_data
+  sonarqube_extensions:
+    name: platform-core-service_sonarqube_extensions
+  sonarqube_logs:
+    name: platform-core-service_sonarqube_logs

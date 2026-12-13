@@ -1,0 +1,41 @@
+# A developer's machine. Ports are bound to loopback only; the database is built and migrated from the
+# platform-db checkout (PLATFORM_DB_DIR), so editing a migration needs no image.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  db-migrate:
+    build:
+      context: ${PLATFORM_DB_DIR:-../../DB/platform-db}
+    volumes:
+      # The working copy replaces the migrations built into the image
+      - ${PLATFORM_DB_DIR:-../../DB/platform-db}/db/migrations:/app/db/migrations:ro
+
+  db-roles:
+    volumes:
+      - ${PLATFORM_DB_DIR:-../../DB/platform-db}/deploy/ops/bootstrap:/bootstrap:ro
+
+  traefik:
+    ports:
+      - "127.0.0.1:${TRAEFIK_HTTP_PORT:-80}:80"
+    volumes:
+      # Routes to services running on the host instead of in a container
+      - ./traefik/routes:/etc/traefik/dynamic:ro
+    extra_hosts:
+      # Already present on Docker Desktop; needed on plain Linux Docker
+      - "host.docker.internal:host-gateway"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.traefik-dashboard.rule=Host(`traefik.platform.localhost`)
+      - traefik.http.routers.traefik-dashboard.entrypoints=web
+      - traefik.http.routers.traefik-dashboard.service=api@internal
+
+  nats:
+    ports:
+      - "127.0.0.1:4222:4222"
+
+  centrifugo:
+    ports:
+      # Server API, for a service running on the host
+      - "127.0.0.1:8000:8000"

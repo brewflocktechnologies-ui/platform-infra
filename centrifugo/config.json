@@ -1,0 +1,11 @@
+{
+  "client": {
+    "allowed_origins": ["http://api.platform.localhost", "http://localhost:8081"]
+  },
+  "health": { "enabled": true },
+  "channel": {
+    "namespaces": [
+      { "name": "chat" }
+    ]
+  }
+}
