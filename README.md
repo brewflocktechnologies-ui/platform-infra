@@ -13,7 +13,7 @@ cd INFRA\platform-infra
 docker compose up -d
 ```
 
-On macOS or Linux use `./scripts/bootstrap.sh --with-core`.
+On macOS or Linux use `bash scripts/bootstrap.sh --with-core`, and `bash scripts/...` for the others.
 
 `bootstrap` clones `platform-db` (and, if asked, `platform-core`) into the platform layout, creates `.env` with generated secrets and, for `platform-core`, a matching `.env`. Running it again changes nothing you have set.
 

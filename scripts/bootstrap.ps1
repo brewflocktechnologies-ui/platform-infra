@@ -45,7 +45,8 @@ function Update-EnvFile($file, $example, [hashtable]$values) {
             $lines[$i] = "$($Matches[1])=$($values[$Matches[1]])"
         }
     }
-    # No byte order mark: compose would read it as part of the first key
+    # Untouched if nothing changed. No byte order mark: compose would read it as part of the first key
+    if (((Get-Content $file) -join "`n") -ceq ($lines -join "`n")) { return }
     [IO.File]::WriteAllLines($file, $lines, (New-Object Text.UTF8Encoding($false)))
 }
 
