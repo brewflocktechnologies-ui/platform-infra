@@ -2,6 +2,15 @@
 entryPoints:
   web:
     address: ":80"
+  # Prometheus scrapes this inside the Docker network; never published
+  metrics:
+    address: ":8899"
+
+metrics:
+  prometheus:
+    entryPoint: metrics
+    addRoutersLabels: true
+    addServicesLabels: true
 
 providers:
   docker:

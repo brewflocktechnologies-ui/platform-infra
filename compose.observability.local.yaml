@@ -1,0 +1,35 @@
+# A developer's machine: loopback ports only, and short retention.
+services:
+  grafana:
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  prometheus:
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-7d}
+    volumes:
+      - ./observability/targets/local:/etc/prometheus-env:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  alertmanager:
+    ports:
+      - "127.0.0.1:9093:9093"
+
+  loki:
+    environment:
+      LOKI_RETENTION: ${LOKI_RETENTION:-72h}
+
+  tempo:
+    environment:
+      TEMPO_RETENTION: ${TEMPO_RETENTION:-24h}
+
+  # OTLP for applications running on Windows, and the JSON log platform-core writes there
+  alloy:
+    volumes:
+      - ${PLATFORM_CORE_LOG_DIR:-../../BE/platform-core/logs}:/var/log/platform-core:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"

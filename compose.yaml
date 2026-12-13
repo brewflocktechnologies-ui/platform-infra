@@ -56,7 +56,8 @@ services:
     command:
       - >-
         psql -h postgres -U postgres -d "$$DB_NAME" -q -v ON_ERROR_STOP=1
-        -v app_password="$$APP_PASSWORD" -v migrator_password="$$MIGRATOR_PASSWORD" -f /bootstrap/roles.sql
+        -v app_password="$$APP_PASSWORD" -v migrator_password="$$MIGRATOR_PASSWORD"
+        $${MONITOR_PASSWORD:+-v monitor_password=$$MONITOR_PASSWORD} -f /bootstrap/roles.sql
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       DB_NAME: ${DB_NAME:-mydb}

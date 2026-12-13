@@ -1,0 +1,153 @@
+// Container logs -> Loki, OTLP traces -> Tempo.
+
+// ---- container logs, through the read-only socket proxy ----
+
+discovery.docker "containers" {
+  host = "tcp://docker-socket-proxy:2375"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  // The platform's own compose projects, not whatever else runs on this Docker
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "platform-local|platform-core-service"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  // A project that calls its container "app": name it as dashboards and the host log file do
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "platform-core-service"
+    target_label  = "service"
+    replacement   = "platform-core"
+  }
+  rule {
+    target_label = "environment"
+    replacement  = sys.env("ENVIRONMENT")
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "tcp://docker-socket-proxy:2375"
+  targets       = discovery.relabel.containers.output
+  forward_to    = [loki.process.scrub.receiver]
+  relabel_rules = null
+}
+
+// An application running outside Docker writes a JSON file instead. Nothing matches where none is mounted.
+local.file_match "platform_core" {
+  path_targets = [{
+    "__path__"    = "/var/log/platform-core/*.json",
+    "service"     = "platform-core",
+    "environment" = sys.env("ENVIRONMENT"),
+  }]
+}
+
+loki.source.file "platform_core" {
+  targets    = local.file_match.platform_core.targets
+  forward_to = [loki.process.scrub.receiver]
+}
+
+loki.process "scrub" {
+  forward_to = [loki.write.loki.receiver]
+
+  stage.label_drop {
+    values = ["filename"]
+  }
+
+  // Postgres repeats bound parameters and row values, which can be customer text
+  stage.match {
+    selector = "{service=\"postgres\"}"
+    stage.drop {
+      expression = "(DETAIL:|parameters:)"
+    }
+  }
+
+  // Credentials that reach a log line anyway
+  stage.replace {
+    expression = "(?i)(?:password|passwd|secret|token|api[_-]?key|authorization)[\"']?\\s*[:=]\\s*[\"']?(?:bearer\\s+|basic\\s+)?([^\\s\"',&]+)"
+    replace    = "<redacted>"
+  }
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// ---- traces ----
+
+otelcol.receiver.otlp "apps" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.memory_limiter.apps.input]
+  }
+}
+
+otelcol.processor.memory_limiter "apps" {
+  check_interval = "1s"
+  limit          = "256MiB"
+  output {
+    traces = [otelcol.processor.attributes.scrub.input]
+  }
+}
+
+otelcol.processor.attributes "scrub" {
+  action {
+    key    = "http.request.header.authorization"
+    action = "delete"
+  }
+  action {
+    key    = "http.request.header.cookie"
+    action = "delete"
+  }
+  action {
+    key    = "http.response.header.set-cookie"
+    action = "delete"
+  }
+  action {
+    key    = "url.query"
+    action = "delete"
+  }
+  action {
+    key    = "db.query.parameter"
+    action = "delete"
+  }
+  output {
+    traces = [otelcol.processor.batch.apps.input]
+  }
+}
+
+otelcol.processor.batch "apps" {
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+  timeout = "5s"
+  retry_on_failure {
+    enabled = true
+  }
+  sending_queue {
+    enabled    = true
+    queue_size = 1000
+  }
+}

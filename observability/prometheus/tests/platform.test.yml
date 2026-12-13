@@ -1,0 +1,42 @@
+# promtool test rules tests/platform.test.yml
+rule_files:
+  - ../rules/platform.yml
+
+evaluation_interval: 30s
+
+tests:
+  # Fires after a minute down, and clears when the target returns
+  - interval: 30s
+    input_series:
+      - series: 'up{job="tempo", instance="tempo:3200"}'
+        values: '1 0 0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: tempo, instance: "tempo:3200" }
+            exp_annotations: { summary: "tempo cannot be scraped" }
+      - eval_time: 3m
+        alertname: TargetDown
+        exp_alerts: []
+
+  - interval: 30s
+    input_series:
+      - series: 'jetstream_consumer_num_pending{consumer_name="chat-realtime"}'
+        values: '150x6'
+      - series: 'jetstream_consumer_num_ack_pending{consumer_name="chat-realtime"}'
+        values: '0x6'
+      - series: 'gnatsd_varz_connections'
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: NatsConsumerBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, consumer_name: chat-realtime }
+            exp_annotations: { summary: "chat-realtime is 150 messages behind" }
+      - eval_time: 2m
+        alertname: NatsUnavailable
+        exp_alerts: []

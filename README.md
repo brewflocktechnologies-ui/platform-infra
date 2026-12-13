@@ -88,6 +88,7 @@ Open both pages and set the agent to Online:
 |---|---|
 | `docker compose up -d` | Database (migrated), gateway, messaging, realtime |
 | `docker compose --profile tools up -d` | Also SonarQube and Microcks (about 4 GB together) |
+| `.\scripts\observability.ps1 up` | Also metrics, logs, traces and alerts: see [docs/observability](docs/observability/README.md) |
 | `docker compose ps` | Wait for "healthy" |
 | `docker compose --profile tools down` | Stop; data stays in the volumes |
 | `.\scripts\db-migrate.ps1` | Apply a migration you just wrote, then the grants |
