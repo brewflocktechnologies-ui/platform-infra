@@ -24,7 +24,7 @@ An existing `.env` also needs `:compose.observability.yaml:compose.observability
 | OTLP for containers on the monitoring network | `alloy:4317`, `alloy:4318` |
 
 `down` stops the monitoring services and keeps their data. To stop the whole platform use
-`docker compose --profile observability --profile tools down`, never with `-v`.
+`docker compose --profile "*" down`, never with `-v`.
 
 ## What is collected
 
@@ -34,7 +34,7 @@ An existing `.env` also needs `:compose.observability.yaml:compose.observability
 | Logs | containers of the `platform-local` and `platform-core-service` Compose projects |
 | Traces | whatever sends OTLP to Alloy, including platform-core |
 
-platform-core on this machine needs these lines in its `.env` (see its `.env.example`): `METRICS_PORT`,
+platform-core sends nothing by default. On this machine, set these in its `.env` (see its `.env.example`): `METRICS_PORT`,
 `METRICS_ADDRESS`, `TRACING_EXPORT_ENABLED=true`, `OTLP_TRACES_ENDPOINT`, `TRACING_SAMPLE_RATE`, `LOG_FILE`. Its
 metrics are read from port 9081 (`observability/targets/local`), its log from `BE/platform-core/logs`. While it
 is not running, `TargetDown` and `ApiUnavailable` fire. As a container it logs to stdout and sends traces to
