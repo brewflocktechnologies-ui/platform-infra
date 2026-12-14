@@ -75,6 +75,10 @@ Update-EnvFile $infraEnv (Join-Path $root 'env\local.env.example') @{
     GRAFANA_ADMIN_PASSWORD = New-Secret
     VALKEY_PASSWORD = New-Secret
     KEYCLOAK_DB_PASSWORD = New-Secret
+    UNLEASH_DB_PASSWORD = New-Secret
+    UNLEASH_BACKEND_SECRET = New-Secret
+    UNLEASH_ADMIN_SECRET = New-Secret
+    UNLEASH_ADMIN_PASSWORD = New-Secret
     KEYCLOAK_ADMIN_PASSWORD = New-Secret
     PLATFORM_CORE_CLIENT_SECRET = New-Secret
     KEYCLOAK_TEST_USER_PASSWORD = New-Secret
@@ -88,6 +92,7 @@ if (Test-Path (Join-Path $coreDir '.env.example')) {
     Update-EnvFile $coreEnv (Join-Path $coreDir '.env.example') @{
         DB_PASSWORD = $appPassword
         ADMIN_PASSWORD = New-Secret
+        UNLEASH_API_TOKEN = "default:development.$(Read-EnvValue $infraEnv 'UNLEASH_BACKEND_SECRET')"
         CENTRIFUGO_API_KEY = $apiKey
         CENTRIFUGO_TOKEN_SECRET = $tokenSecret
     }

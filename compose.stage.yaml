@@ -72,6 +72,11 @@ services:
       - traefik.http.routers.keycloak.entrypoints=websecure
       - traefik.http.routers.keycloak.tls.certresolver=le
 
+  # No route through the gateway: administer it through an SSH tunnel to 127.0.0.1:4242 on the server
+  unleash:
+    ports:
+      - "127.0.0.1:4242:4242"
+
 volumes:
   traefik_acme:
     name: platform-stage_traefik_acme

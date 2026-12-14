@@ -1,7 +1,7 @@
 # The platform's infrastructure, one instance of each, the same in every environment.
 # Environment differences live in an overlay (compose.local.yaml, compose.stage.yaml) and in .env, which also
 # selects the files through COMPOSE_FILE. Nothing here publishes a port.
-# Optional parts are profiles, all off by default: cache (Valkey), identity (Keycloak),
+# Optional parts are profiles, all off by default: cache (Valkey), identity (Keycloak), flags (Unleash),
 # storage (SeaweedFS S3).
 #
 #   docker compose up -d
@@ -66,7 +66,7 @@ services:
           $${MONITOR_PASSWORD:+-v monitor_password=$$MONITOR_PASSWORD} -f /bootstrap/roles.sql
         if [ -f /bootstrap/vendor-databases.sql ]; then
           run $${KEYCLOAK_DB_PASSWORD:+-v keycloak_password=$$KEYCLOAK_DB_PASSWORD} \
-            -f /bootstrap/vendor-databases.sql
+            $${UNLEASH_DB_PASSWORD:+-v unleash_password=$$UNLEASH_DB_PASSWORD} -f /bootstrap/vendor-databases.sql
         else
           echo "platform-db has no vendor-databases.sql: the identity profile needs it" >&2
         fi
@@ -76,6 +76,7 @@ services:
       APP_PASSWORD: ${PLATFORM_APP_PASSWORD:?Set PLATFORM_APP_PASSWORD in .env}
       MIGRATOR_PASSWORD: ${PLATFORM_MIGRATOR_PASSWORD:?Set PLATFORM_MIGRATOR_PASSWORD in .env}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      UNLEASH_DB_PASSWORD: ${UNLEASH_DB_PASSWORD:-}
     depends_on:
       db-migrate:
         condition: service_completed_successfully
@@ -217,6 +218,52 @@ services:
       - traefik.http.routers.keycloak.rule=Host(`${AUTH_HOST:-auth.platform.localhost}`)
       - traefik.http.routers.keycloak.entrypoints=web
       - traefik.http.services.keycloak.loadbalancer.server.port=8080
+
+  # ---- flags profile ----
+
+  # Feature flags: rollout switches only. What a tenant has paid for is in PostgreSQL, never here.
+  # Flags and tokens are stored in the database "unleash". Tokens have the form project:environment.secret.
+  unleash:
+    image: unleashorg/unleash-server:8.4.0
+    container_name: platform-unleash
+    profiles: ["flags"]
+    restart: unless-stopped
+    mem_limit: ${UNLEASH_MEM_LIMIT:-512m}
+    security_opt: ["no-new-privileges:true"]
+    # Empty values would become guessable tokens ("default:development.")
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$DATABASE_PASSWORD" ] && [ -n "$${INIT_BACKEND_API_TOKENS#*.}" ] && [ -n "$$UNLEASH_DEFAULT_ADMIN_PASSWORD" ] \
+          && [ "$${INIT_ADMIN_API_TOKENS-unset}" != "*:*." ] \
+          || { echo "Unleash passwords or secrets are empty: run scripts/bootstrap" >&2; exit 1; }
+        exec docker-entrypoint.sh "$$@"
+      - unleash
+    command: ["node", "dist/server.js"]
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_NAME: unleash
+      DATABASE_USERNAME: unleash
+      DATABASE_PASSWORD: ${UNLEASH_DB_PASSWORD:-}
+      DATABASE_SSL: "false"
+      INIT_BACKEND_API_TOKENS: "default:${UNLEASH_ENVIRONMENT:-development}.${UNLEASH_BACKEND_SECRET:-}"
+      UNLEASH_DEFAULT_ADMIN_PASSWORD: ${UNLEASH_ADMIN_PASSWORD:-}
+      SEND_TELEMETRY: "false"
+      CHECK_VERSION: "false"
+      LOG_LEVEL: warn
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4242/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    networks:
+      - platform-local
+      - platform-db-net
 
   # ---- storage profile ----
 
