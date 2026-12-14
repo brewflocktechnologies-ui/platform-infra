@@ -6,7 +6,7 @@ grep -q '^COMPOSE_FILE=.*compose\.local\.yaml' .env || { echo "Not a developer m
 echo 'This DELETES every database in the local Postgres (platform, platform_e2e, any other).'
 read -r -p 'Type yes to continue: ' answer || answer=''
 [ "$answer" = "yes" ] || { echo 'Nothing changed.'; exit 1; }
-# Keycloak and OpenFGA keep their databases here too: stop everything, so they migrate again afterwards
+# Keycloak keeps its database here too: stop everything, so they migrate again afterwards
 docker compose --profile "*" down
 docker volume rm platform-db_postgres_data
 docker compose up -d

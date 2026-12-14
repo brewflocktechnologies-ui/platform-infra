@@ -55,10 +55,6 @@ services:
     volumes:
       - ./keycloak/realm-platform-dev.json:/opt/keycloak/data/import/realm-platform-dev.json:ro
 
-  openfga:
-    ports:
-      - "127.0.0.1:${OPENFGA_PORT:-8090}:8080"
-
   seaweedfs:
     ports:
       - "127.0.0.1:${S3_PORT:-8333}:8333"

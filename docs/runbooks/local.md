@@ -23,7 +23,7 @@ settings to `.env` without changing existing values.
 | Want | Command |
 |---|---|
 | Database, gateway, messaging, realtime (the default) | `docker compose up -d` or `scripts/up-local.sh` |
-| Add the cache, identity, authorization or storage | `scripts/up-local.sh cache` (any of `cache identity authorization storage`) |
+| Add the cache, identity or storage | `scripts/up-local.sh cache` (any of `cache identity storage`) |
 | Cache, identity and storage | `scripts/up-local.sh --all` |
 | Have some on with every start | `COMPOSE_PROFILES=cache,storage` in `.env` |
 | What is running | `scripts/status-local.sh` |
@@ -55,4 +55,4 @@ sign-in.
 
 Container settings, including passwords, are readable with `docker inspect` by anyone who can use Docker on the
 machine, and on stage by the socket proxy that Traefik uses. Remove the finished one-off containers on a server
-(`docker compose rm -f db-migrate db-roles openfga-migrate storage-init`). File-based secrets are a later step.
+(`docker compose rm -f db-migrate db-roles storage-init`). File-based secrets are a later step.

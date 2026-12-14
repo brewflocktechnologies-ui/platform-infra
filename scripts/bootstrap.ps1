@@ -78,8 +78,6 @@ Update-EnvFile $infraEnv (Join-Path $root 'env\local.env.example') @{
     KEYCLOAK_ADMIN_PASSWORD = New-Secret
     PLATFORM_CORE_CLIENT_SECRET = New-Secret
     KEYCLOAK_TEST_USER_PASSWORD = New-Secret
-    OPENFGA_DB_PASSWORD = New-Secret
-    OPENFGA_PRESHARED_KEY = New-Secret
     S3_ACCESS_KEY = New-Secret
     S3_SECRET_KEY = New-Secret
     CENTRIFUGO_API_KEY = $apiKey

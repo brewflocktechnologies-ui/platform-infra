@@ -1,7 +1,7 @@
 # The platform's infrastructure, one instance of each, the same in every environment.
 # Environment differences live in an overlay (compose.local.yaml, compose.stage.yaml) and in .env, which also
 # selects the files through COMPOSE_FILE. Nothing here publishes a port.
-# Optional parts are profiles, all off by default: cache (Valkey), identity (Keycloak), authorization (OpenFGA, not used yet),
+# Optional parts are profiles, all off by default: cache (Valkey), identity (Keycloak),
 # storage (SeaweedFS S3).
 #
 #   docker compose up -d
@@ -54,7 +54,7 @@ services:
 
   # One-off, after the migrations: roles, passwords, grants and session limits (platform-db's
   # roles.sql, safe to repeat). Without it a new database has no platform_app login. Then the separate
-  # databases of Keycloak and OpenFGA (vendor-databases.sql), when their passwords are set.
+  # database of Keycloak (vendor-databases.sql), when its password is set.
   db-roles:
     image: postgres:18.7-alpine
     entrypoint: ["sh", "-c"]
@@ -66,9 +66,9 @@ services:
           $${MONITOR_PASSWORD:+-v monitor_password=$$MONITOR_PASSWORD} -f /bootstrap/roles.sql
         if [ -f /bootstrap/vendor-databases.sql ]; then
           run $${KEYCLOAK_DB_PASSWORD:+-v keycloak_password=$$KEYCLOAK_DB_PASSWORD} \
-            $${OPENFGA_DB_PASSWORD:+-v openfga_password=$$OPENFGA_DB_PASSWORD} -f /bootstrap/vendor-databases.sql
+            -f /bootstrap/vendor-databases.sql
         else
-          echo "platform-db has no vendor-databases.sql: the identity and authorization profiles need it" >&2
+          echo "platform-db has no vendor-databases.sql: the identity profile needs it" >&2
         fi
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -76,7 +76,6 @@ services:
       APP_PASSWORD: ${PLATFORM_APP_PASSWORD:?Set PLATFORM_APP_PASSWORD in .env}
       MIGRATOR_PASSWORD: ${PLATFORM_MIGRATOR_PASSWORD:?Set PLATFORM_MIGRATOR_PASSWORD in .env}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
-      OPENFGA_DB_PASSWORD: ${OPENFGA_DB_PASSWORD:-}
     depends_on:
       db-migrate:
         condition: service_completed_successfully
@@ -218,45 +217,6 @@ services:
       - traefik.http.routers.keycloak.rule=Host(`${AUTH_HOST:-auth.platform.localhost}`)
       - traefik.http.routers.keycloak.entrypoints=web
       - traefik.http.services.keycloak.loadbalancer.server.port=8080
-
-  openfga-migrate:
-    image: openfga/openfga:v1.23.1
-    profiles: ["authorization"]
-    command: ["migrate"]
-    environment: &openfga_datastore
-      OPENFGA_DATASTORE_ENGINE: postgres
-      OPENFGA_DATASTORE_URI: postgres://openfga:${OPENFGA_DB_PASSWORD:-}@postgres:5432/openfga?sslmode=disable
-    depends_on:
-      db-roles:
-        condition: service_completed_successfully
-    networks:
-      - platform-db-net
-
-  openfga:
-    image: openfga/openfga:v1.23.1
-    container_name: platform-openfga
-    profiles: ["authorization"]
-    restart: unless-stopped
-    mem_limit: ${OPENFGA_MEM_LIMIT:-256m}
-    security_opt: ["no-new-privileges:true"]
-    command: ["run"]
-    environment:
-      <<: *openfga_datastore
-      OPENFGA_AUTHN_METHOD: preshared
-      OPENFGA_AUTHN_PRESHARED_KEYS: ${OPENFGA_PRESHARED_KEY:-}
-      OPENFGA_PLAYGROUND_ENABLED: "false"
-      OPENFGA_LOG_FORMAT: json
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/grpc_health_probe", "-addr=127.0.0.1:8081"]
-      interval: 10s
-      timeout: 3s
-      retries: 6
-    depends_on:
-      openfga-migrate:
-        condition: service_completed_successfully
-    networks:
-      - platform-local
-      - platform-db-net
 
   # ---- storage profile ----
 
