@@ -25,5 +25,6 @@ done
 docker compose "${profiles[@]}" up -d
 docker compose "${profiles[@]}" up -d --wait "${services[@]}"
 case " $wanted " in *" storage "*) bash scripts/init-storage.sh ;; esac
+case " $wanted " in *" identity "*) bash scripts/keycloak-dev-users.sh ;; esac
 case " $wanted " in *" authorization "*) node tests/identity.mjs init ;; esac
 echo "Up. Check with: scripts/status-local.sh and scripts/verify-local.sh"

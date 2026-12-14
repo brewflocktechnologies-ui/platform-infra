@@ -51,6 +51,32 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "admin@example.test",
+      "email": "admin@example.test",
+      "firstName": "Platform",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "platform-admin"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_TEST_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
     }
-  ]
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "platform-admin",
+        "description": "May create, suspend and reactivate tenants"
+      }
+    ]
+  }
 }
