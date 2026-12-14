@@ -121,6 +121,7 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | http://localhost:9001, http://localhost:8585 | SonarQube (`--profile quality`); Microcks (`--profile contract`) |
 | 127.0.0.1:6379 | Valkey (`--profile cache`) |
 | http://auth.platform.localhost | Keycloak (`--profile identity`) |
+| http://unleash.platform.localhost, http://127.0.0.1:4242 | Unleash feature flags (`--profile flags`), user `admin`, password `UNLEASH_ADMIN_PASSWORD` in `.env` |
 | http://127.0.0.1:8333 | SeaweedFS S3 (`--profile storage`) |
 
 `*.localhost` resolves to 127.0.0.1 in browsers and in curl. A tool that does not resolve it can call `http://127.0.0.1` with the header `Host: api.platform.localhost`.

@@ -55,6 +55,20 @@ services:
     volumes:
       - ./keycloak/realm-platform-dev.json:/opt/keycloak/data/import/realm-platform-dev.json:ro
 
+  # Administration from this machine only, directly or through the gateway
+  unleash:
+    environment:
+      # An admin token for scripts/unleash-flags.sh. Local only: on a server, sign in to the console instead
+      INIT_ADMIN_API_TOKENS: "*:*.${UNLEASH_ADMIN_SECRET:-}"
+    ports:
+      - "127.0.0.1:${UNLEASH_PORT:-4242}:4242"
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=platform-local
+      - traefik.http.routers.unleash.rule=Host(`unleash.platform.localhost`)
+      - traefik.http.routers.unleash.entrypoints=web
+      - traefik.http.services.unleash.loadbalancer.server.port=4242
+
   seaweedfs:
     ports:
       - "127.0.0.1:${S3_PORT:-8333}:8333"
