@@ -46,6 +46,9 @@ services:
   # Development mode with a throwaway realm and test user. Never used on a server.
   keycloak:
     command: ["start-dev", "--import-realm"]
+    # A service on this machine reads the signing keys here: Java on Windows does not resolve *.localhost names
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
     environment:
       PLATFORM_CORE_CLIENT_SECRET: ${PLATFORM_CORE_CLIENT_SECRET:-}
       KEYCLOAK_TEST_USER_PASSWORD: ${KEYCLOAK_TEST_USER_PASSWORD:-}
