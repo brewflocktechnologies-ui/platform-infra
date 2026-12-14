@@ -1,6 +1,7 @@
 // Keycloak and OpenFGA checks against the local stack. Node only, no packages.
 //   node tests/identity.mjs init     create the OpenFGA store and model if missing
-//   node tests/identity.mjs verify   discovery, token, signature; allowed and denied checks
+//   node tests/identity.mjs verify   Keycloak: discovery, token, signature
+//   node tests/identity.mjs authz    OpenFGA: allowed and denied checks
 import { readFileSync } from 'node:fs';
 import { createPublicKey, verify as verifySignature } from 'node:crypto';
 import http from 'node:http';
@@ -18,7 +19,8 @@ async function retry(attempt) {
   for (let tries = 1; ; tries++) {
     try {
       const result = await attempt();
-      if (tries >= 30 || ![502, 503, 504].includes(result.status)) return result;
+      // 404 too: the gateway has no route for a few seconds after a container is recreated
+      if (tries >= 30 || ![404, 502, 503, 504].includes(result.status)) return result;
     } catch (error) {
       if (tries >= 30) throw error;
     }
@@ -39,7 +41,8 @@ function keycloak(path, form) {
 
 function openfga(path, body, key = env.OPENFGA_PRESHARED_KEY) {
   return retry(async () => {
-    const response = await fetch(fga + path, { method: body ? 'POST' : 'GET',
+    // Never wait for ever: a dead port forward accepts the connection and answers nothing
+    const response = await fetch(fga + path, { signal: AbortSignal.timeout(5000), method: body ? 'POST' : 'GET',
       headers: { ...(key && { authorization: `Bearer ${key}` }), 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: response.status, data: await response.json().catch(() => null) };
   });
@@ -103,7 +106,6 @@ if (process.argv[2] === 'persisted') {
   const { store, model } = await ensureStore();
   console.log(`OpenFGA store ${store}, model ${model}`);
 } else {
-  await verifyKeycloak();
-  await verifyOpenfga();
+  await (process.argv[2] === 'authz' ? verifyOpenfga() : verifyKeycloak());
   process.exitCode = failed ? 1 : 0;
 }

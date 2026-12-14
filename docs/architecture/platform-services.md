@@ -23,7 +23,7 @@ flowchart LR
 | `platform-observability`, Docker API network | see `docs/observability` | |
 | `traefik-docker` (stage) | Traefik and its socket proxy | no socket in Traefik |
 
-platform-core does not use Keycloak, OpenFGA, Valkey or S3 yet.
+platform-core uses Keycloak (`identity` profile). It does not use OpenFGA, Valkey or S3 yet. OpenFGA has its own `authorization` profile and stays off until authorization is built.
 
 ## Reaching services
 

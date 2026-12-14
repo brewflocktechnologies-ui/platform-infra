@@ -23,8 +23,8 @@ settings to `.env` without changing existing values.
 | Want | Command |
 |---|---|
 | Database, gateway, messaging, realtime (the default) | `docker compose up -d` or `scripts/up-local.sh` |
-| Add the cache, identity or storage | `scripts/up-local.sh cache` (any of `cache identity storage`) |
-| Everything of Phase 1 | `scripts/up-local.sh --all` |
+| Add the cache, identity, authorization or storage | `scripts/up-local.sh cache` (any of `cache identity authorization storage`) |
+| Cache, identity and storage | `scripts/up-local.sh --all` |
 | Have some on with every start | `COMPOSE_PROFILES=cache,storage` in `.env` |
 | What is running | `scripts/status-local.sh` |
 | Check it | `scripts/verify-local.sh`, add `--persistence` to test restarts |

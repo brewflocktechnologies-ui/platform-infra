@@ -9,6 +9,6 @@ export MSYS_NO_PATHCONV=1   # Git Bash must not rewrite /paths handed to docker
 val() { grep "^$1=." .env | tail -1 | cut -d= -f2- | tr -d '\r' || true; }
 
 # Every optional part of Phase 1. The files come from COMPOSE_FILE.
-phase1() { docker compose --profile cache --profile identity --profile storage "$@"; }
+phase1() { docker compose --profile cache --profile identity --profile authorization --profile storage "$@"; }
 
 running() { [ -n "$(phase1 ps -q --status running "$1")" ]; }
