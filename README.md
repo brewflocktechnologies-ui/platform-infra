@@ -145,6 +145,10 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 with `docker-compose.stage.yml` (needs `APP_IMAGE`, `API_HOST`, `OIDC_ISSUER_URI` and the database settings).
 Not yet run against a real server.
 
+## Branches and pull requests
+
+Always create the story branch `story/<KEY>` from the latest `origin/dev`, and open its pull request against `dev` (`gh pr create --base dev`; GitHub's default is still `main`). Never branch from or open a pull request against `main`; moving `dev` into `main` is a separate step, done only when asked.
+
 ## Adding a service
 
 **Runs in a container.** In the service's compose file, join the external network and add labels:
