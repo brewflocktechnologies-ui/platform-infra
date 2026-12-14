@@ -68,24 +68,28 @@ It works if `http://api.platform.localhost/swagger-ui/index.html` loads.
 
 ### 6. Try chat
 
-The database `platform` starts without inboxes or agents. In Git Bash, from `platform-core`, create the demo database `platform_e2e`:
-
-```bash
-bash dev-tools/e2e/setup-db.sh
-```
-
-Stop the app and start it against that database (PowerShell):
+Chat signs people in with Keycloak, so start the identity part once; that also creates the test users
+(`agent01`..`agent10` and `customer01`, all `@example.test`, password `KEYCLOAK_TEST_USER_PASSWORD` in `.env`).
+In `INFRA\platform-infra`, with Git Bash for the first line:
 
 ```powershell
-$env:DB_URL = "jdbc:postgresql://localhost:5432/platform_e2e?socketTimeout=90"; mvn spring-boot:run -Plocal
+bash scripts/up-local.sh identity
+docker compose --profile chat-sim up -d
+node tests/chat-setup.mjs
 ```
 
-Open both pages and set the agent to Online:
+`chat-setup` creates a demo tenant, workspace, two inboxes, a widget site and ten agents through the API (safe to
+repeat) and writes the ids and the widget key to `tests/chat-setup.local.json`. `platform-core` needs the NATS and
+Centrifugo settings and `CHAT_STAFF_ORIGINS=http://chat-sim.platform.localhost` in its `.env`: run `bootstrap`
+again after updating it.
 
-- Customer: `http://api.platform.localhost/simulator/client.html?inbox=11111111-1111-4111-8111-111111111111`
-- Agent: `http://api.platform.localhost/simulator/agent.html?agent=aaaaaaa1-0000-4000-8000-000000000001`
+- Customer: <http://chat-sim.platform.localhost/customer.html>. Paste the widget key.
+- Agent: <http://chat-sim.platform.localhost/agent.html>. Paste the tenant id, workspace id and a token, then set
+  the status to AVAILABLE.
+- Tokens: `node tests/chat-setup.mjs token agent01` prints one (valid 15 minutes); `token admin` is the
+  supervisor, `token customer01` a signed-in customer.
 
-`Remove-Item env:DB_URL` returns the shell to `platform`. More in `platform-core`, `docs/chat/README.md`.
+Load test (50 visitors, 10 agents, its own tenant): `node tests/chat-load/chat-load.mjs`.
 
 ## Everyday commands
 
@@ -116,8 +120,9 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | http://api.platform.localhost | platform-core API |
 | ws://api.platform.localhost/connection/websocket | Centrifugo (realtime) |
 | http://traefik.platform.localhost | Gateway dashboard |
+| http://chat-sim.platform.localhost/customer.html and `/agent.html` | Chat test pages (`--profile chat-sim`) |
 | 127.0.0.1:5432 | Postgres, database `platform`, superuser `postgres` |
-| 127.0.0.1:4222, 127.0.0.1:8000 | NATS; Centrifugo server API |
+| 127.0.0.1:4222, 127.0.0.1:8000 | NATS (`NATS_USER`, `NATS_PASSWORD` in `.env`); Centrifugo server API |
 | http://localhost:9001, http://localhost:8585 | SonarQube (`--profile quality`); Microcks (`--profile contract`) |
 | 127.0.0.1:6379 | Valkey (`--profile cache`) |
 | http://auth.platform.localhost | Keycloak (`--profile identity`) |

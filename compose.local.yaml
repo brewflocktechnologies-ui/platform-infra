@@ -39,6 +39,24 @@ services:
       # Server API, for a service running on the host
       - "127.0.0.1:8000:8000"
 
+  # Test pages for chat (tests/chat-simulator), on an origin of their own so CORS and the widget's origin check
+  # apply. Never on a server.  docker compose --profile chat-sim up -d
+  chat-sim:
+    image: nginx:1.30.9-alpine
+    container_name: platform-chat-sim
+    profiles: ["chat-sim"]
+    mem_limit: 64m
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./tests/chat-simulator:/usr/share/nginx/html:ro
+    networks:
+      - platform-local
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.chat-sim.rule=Host(`chat-sim.platform.localhost`)
+      - traefik.http.routers.chat-sim.entrypoints=web
+      - traefik.http.services.chat-sim.loadbalancer.server.port=80
+
   valkey:
     ports:
       - "127.0.0.1:${VALKEY_PORT:-6379}:6379"

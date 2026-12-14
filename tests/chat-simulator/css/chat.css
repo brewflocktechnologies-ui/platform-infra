@@ -1,0 +1,26 @@
+:root { font: 15px/1.4 system-ui, sans-serif; color-scheme: light dark; }
+body { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+header { display: flex; gap: 1rem; flex-wrap: wrap; align-items: baseline; }
+h1 { font-size: 1.3rem; margin: 0; }
+h2 { font-size: 1rem; }
+#live { padding: 0 .5rem; border: 1px solid; border-radius: 1rem; }
+#live[data-state=live] { color: light-dark(#1a7f37, #4ac26b); }
+#live[data-state=disconnected], #live[data-state=revoked], #error { color: light-dark(#c62828, #ff8a80); }
+#error { min-height: 1.4em; margin: .5rem 0; }
+form, fieldset { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .5rem 0; }
+label { display: grid; gap: .2rem; }
+input, select, textarea, button { font: inherit; padding: .3rem .5rem; }
+textarea { flex: 1 1 100%; min-height: 3.5rem; }
+.columns { display: grid; grid-template-columns: minmax(16rem, 2fr) 3fr; gap: 1.5rem; }
+@media (max-width: 50rem) { .columns { grid-template-columns: 1fr; } }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .2rem 0; }
+li span { flex: 1 1 12rem; }
+button[aria-current=true] { font-weight: bold; border-width: 2px; }
+#messages { height: 24rem; overflow-y: auto; border: 1px solid gray; border-radius: .4rem; padding: .5rem; }
+#messages li { display: block; max-width: 85%; }
+#messages li.agent { margin-left: auto; text-align: right; }
+#messages p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#messages small, .empty { opacity: .7; }
+#events { max-height: 8rem; overflow-y: auto; font-family: ui-monospace, monospace; font-size: .85rem; }
+[hidden] { display: none !important; }

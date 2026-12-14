@@ -15,8 +15,8 @@ Scripts are bash (Git Bash on Windows) and need Node for the identity checks. `p
 
 ## Existing checkout
 
-`docker compose up -d` behaves as before. Run bootstrap once before switching on an optional part: it adds the new
-settings to `.env` without changing existing values.
+Run bootstrap once after pulling: NATS refuses to start without `NATS_PASSWORD`. It adds the new
+settings to `.env` (and to platform-core's, where its `.env.example` names them) without changing existing values.
 
 ## Everyday
 

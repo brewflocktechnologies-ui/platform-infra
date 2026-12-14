@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://api.platform.localhost:* ws://api.platform.localhost:*">
+  <title>Chat: agent</title>
+  <link rel="stylesheet" href="css/chat.css">
+  <script type="module" src="js/agent.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Chat: agent</h1>
+    <span id="session">no session</span>
+    <span id="live" role="status" data-state="off">off</span>
+  </header>
+  <p id="error" role="alert"></p>
+  <form id="start">
+    <label>Access token <input id="token" type="password" autocomplete="off"></label>
+    <label>Tenant id <input id="tenant" required size="36" autocomplete="off"></label>
+    <label>Workspace id <input id="workspace" required size="36" autocomplete="off"></label>
+    <button>Connect</button>
+  </form>
+  <div id="desk" hidden>
+    <fieldset id="presence">
+      <legend>Presence</legend>
+      <label>Status
+        <select id="status">
+          <option>AVAILABLE</option><option>BUSY</option><option>AWAY</option><option>BREAK</option><option>OFFLINE</option>
+        </select>
+      </label>
+      <span id="counters" aria-live="polite"></span>
+    </fieldset>
+    <div class="columns">
+      <section>
+        <h2>Offers</h2>
+        <ul id="offers"></ul>
+        <h2>My conversations</h2>
+        <ul id="mine"></ul>
+        <h2>Queue (<span id="waiting">-</span> waiting)</h2>
+        <label>Inbox <select id="inbox"></select></label>
+        <ul id="queue"></ul>
+        <div id="supervisor" hidden>
+          <h2>All open conversations (supervisor)</h2>
+          <ul id="all"></ul>
+        </div>
+      </section>
+      <section>
+        <div id="conversation" hidden>
+          <h2 id="state" aria-live="polite"></h2>
+          <button type="button" id="older" hidden>Older messages</button>
+          <ol id="messages" aria-live="polite" aria-label="Messages"></ol>
+          <form id="reply">
+            <textarea id="body" aria-label="Message" placeholder="Reply (Enter sends)" required></textarea>
+            <button>Send</button>
+          </form>
+          <p>
+            <label>Transfer to <select id="to"></select></label>
+            <button type="button" id="transfer">Transfer</button>
+            <button type="button" id="close">Close conversation</button>
+          </p>
+        </div>
+        <p>
+          <button type="button" id="refresh">Refresh</button>
+          <button type="button" id="disconnect">Disconnect live</button>
+          <button type="button" id="reconnect">Reconnect live</button>
+        </p>
+      </section>
+    </div>
+  </div>
+  <details open>
+    <summary>Live events</summary>
+    <ul id="events"></ul>
+  </details>
+</body>
+</html>

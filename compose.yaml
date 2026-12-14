@@ -105,7 +105,16 @@ services:
     container_name: platform-nats
     mem_limit: ${NATS_MEM_LIMIT:-512m}
     restart: unless-stopped
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    # One user for every client. The monitoring port 8222 stays open inside Docker: health check and exporter.
+    command:
+      - sh
+      - -c
+      - |
+        [ -n "$$NATS_PASSWORD" ] || { echo "NATS_PASSWORD is empty: run scripts/bootstrap" >&2; exit 1; }
+        exec nats-server -js -sd /data -m 8222 --user "$$NATS_USER" --pass "$$NATS_PASSWORD"
+    environment:
+      NATS_USER: ${NATS_USER:-platform}
+      NATS_PASSWORD: ${NATS_PASSWORD:-}
     volumes:
       - nats_data:/data
     networks:

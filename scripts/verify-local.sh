@@ -34,6 +34,12 @@ if [ $identity = yes ]; then
     check "keycloak role cannot open the application database" "$(pg keycloak "$(val KEYCLOAK_DB_PASSWORD)" platform 'select 1' | grep -c 'permission denied' || true)" 1
 fi
 
+echo "== nats"
+# The protocol by hand, on stdin so that no password is on a command line
+nats_reply() { { printf 'CONNECT %s\r\nPING\r\n' "$1"; sleep 1; } | docker exec -i platform-nats nc 127.0.0.1 4222 2>/dev/null || true; }
+check "a client without the password is refused" "$(nats_reply '{"verbose":false}' | grep -c 'Authorization Violation' || true)" 1
+check "the application's user signs in" "$(nats_reply "{\"verbose\":false,\"user\":\"$(val NATS_USER)\",\"pass\":\"$(val NATS_PASSWORD)\"}" | grep -c PONG || true)" 1
+
 if [ $flags = yes ]; then
 echo "== flags"
 check "unleash role connects to its database" "$(pg unleash "$(val UNLEASH_DB_PASSWORD)" unleash 'select 1')" 1

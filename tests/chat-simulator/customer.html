@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://api.platform.localhost:* ws://api.platform.localhost:*">
+  <title>Chat: customer</title>
+  <link rel="stylesheet" href="css/chat.css">
+  <script type="module" src="js/customer.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Chat: customer</h1>
+    <span id="session">no session</span>
+    <span id="live" role="status" data-state="off">off</span>
+  </header>
+  <p id="error" role="alert"></p>
+  <form id="start">
+    <label>Widget key <input id="key" required size="40" autocomplete="off"></label>
+    <label>Display name <input id="name" maxlength="80"></label>
+    <label>Keycloak token (optional) <input id="token" type="password" autocomplete="off"></label>
+    <label><span><input id="keep" type="checkbox"> keep this chat session across a reload</span></label>
+    <button>Start session</button>
+    <button type="button" id="end">End session</button>
+  </form>
+  <div id="chat" class="columns" hidden>
+    <section>
+      <h2>Conversations</h2>
+      <ul id="conversations"></ul>
+      <h2>New conversation</h2>
+      <form id="new">
+        <label>Subject (optional) <input id="subject" maxlength="200"></label>
+        <textarea id="first" aria-label="First message" placeholder="How can we help?" required></textarea>
+        <button>Start conversation</button>
+      </form>
+    </section>
+    <section>
+      <div id="conversation" hidden>
+        <h2 id="state" aria-live="polite"></h2>
+        <button type="button" id="older" hidden>Older messages</button>
+        <ol id="messages" aria-live="polite" aria-label="Messages"></ol>
+        <form id="reply">
+          <textarea id="body" aria-label="Message" placeholder="Message (Enter sends)" required></textarea>
+          <button>Send</button>
+        </form>
+        <button type="button" id="close">Close conversation</button>
+      </div>
+      <p>
+        <button type="button" id="refresh">Refresh</button>
+        <button type="button" id="disconnect">Disconnect live</button>
+        <button type="button" id="reconnect">Reconnect live</button>
+      </p>
+    </section>
+  </div>
+  <details open>
+    <summary>Live events</summary>
+    <ul id="events"></ul>
+  </details>
+</body>
+</html>

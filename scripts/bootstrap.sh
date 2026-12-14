@@ -57,6 +57,7 @@ shared() {
 app_password="$(shared PLATFORM_APP_PASSWORD DB_PASSWORD)"
 api_key="$(shared CENTRIFUGO_API_KEY CENTRIFUGO_API_KEY)"
 token_secret="$(shared CENTRIFUGO_TOKEN_SECRET CENTRIFUGO_TOKEN_SECRET)"
+nats_password="$(shared NATS_PASSWORD NATS_PASSWORD)"
 
 env_file "$infra_env" "$root/env/local.env.example"
 fill "$infra_env" PLATFORM_APP_PASSWORD "$app_password"
@@ -76,6 +77,7 @@ fill "$infra_env" S3_ACCESS_KEY "$(new_secret)"
 fill "$infra_env" S3_SECRET_KEY "$(new_secret)"
 fill "$infra_env" CENTRIFUGO_API_KEY "$api_key"
 fill "$infra_env" CENTRIFUGO_TOKEN_SECRET "$token_secret"
+fill "$infra_env" NATS_PASSWORD "$nats_password"
 
 if [ -f "$core_dir/.env.example" ]; then
     env_file "$core_env" "$core_dir/.env.example"
@@ -85,6 +87,13 @@ if [ -f "$core_dir/.env.example" ]; then
     fill "$core_env" UNLEASH_API_TOKEN "default:development.$(grep '^UNLEASH_BACKEND_SECRET=' "$infra_env" | tail -1 | cut -d= -f2- | tr -d '\r')"
     fill "$core_env" CENTRIFUGO_API_KEY "$api_key"
     fill "$core_env" CENTRIFUGO_TOKEN_SECRET "$token_secret"
+    fill "$core_env" NATS_USER "$(env_value "$infra_env" NATS_USER)"
+    fill "$core_env" NATS_PASSWORD "$nats_password"
+    # Where an app on this machine finds the stack; platform-core's compose files set the in-Docker addresses
+    fill "$core_env" NATS_URL nats://localhost:4222
+    fill "$core_env" CENTRIFUGO_API_URL http://localhost:8000
+    fill "$core_env" CENTRIFUGO_PUBLIC_URL ws://api.platform.localhost/connection/websocket
+    fill "$core_env" CHAT_STAFF_ORIGINS http://chat-sim.platform.localhost
 fi
 
 printf '\nReady. Start the platform with:  docker compose up -d\n'
