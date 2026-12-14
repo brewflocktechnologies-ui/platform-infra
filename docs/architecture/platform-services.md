@@ -6,7 +6,7 @@ flowchart LR
   T -->|api.platform.localhost| API["platform-core"]
   T -->|/connection| C["Centrifugo"]
   T -->|auth.platform.localhost| K["Keycloak"]
-  API --> PG[("PostgreSQL<br/>mydb")]
+  API --> PG[("PostgreSQL<br/>platform")]
   API --> N["NATS JetStream"]
   API --> V["Valkey"]
   API --> F["OpenFGA"]

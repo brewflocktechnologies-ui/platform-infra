@@ -52,6 +52,9 @@ docker compose ps
 
 The optional cache and file storage use ports 6379 and 8333.
 
+A database volume created before the database was renamed to `platform` has no such database: create it once with
+`docker compose exec postgres createdb -U postgres platform`, then `docker compose up -d`.
+
 The first run downloads and builds images, and creates the database tables and roles. Wait until the services are healthy.
 
 ### 5. Run the API
@@ -65,7 +68,7 @@ It works if `http://api.platform.localhost/swagger-ui/index.html` loads.
 
 ### 6. Try chat
 
-The database `mydb` starts without inboxes or agents. In Git Bash, from `platform-core`, create the demo database `platform_e2e`:
+The database `platform` starts without inboxes or agents. In Git Bash, from `platform-core`, create the demo database `platform_e2e`:
 
 ```bash
 bash dev-tools/e2e/setup-db.sh
@@ -82,7 +85,7 @@ Open both pages and set the agent to Online:
 - Customer: `http://api.platform.localhost/simulator/client.html?inbox=11111111-1111-4111-8111-111111111111`
 - Agent: `http://api.platform.localhost/simulator/agent.html?agent=aaaaaaa1-0000-4000-8000-000000000001`
 
-`Remove-Item env:DB_URL` returns the shell to `mydb`. More in `platform-core`, `docs/chat/README.md`.
+`Remove-Item env:DB_URL` returns the shell to `platform`. More in `platform-core`, `docs/chat/README.md`.
 
 ## Everyday commands
 
@@ -113,7 +116,7 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | http://api.platform.localhost | platform-core API |
 | ws://api.platform.localhost/connection/websocket | Centrifugo (realtime) |
 | http://traefik.platform.localhost | Gateway dashboard |
-| 127.0.0.1:5432 | Postgres, database `mydb`, superuser `postgres` |
+| 127.0.0.1:5432 | Postgres, database `platform`, superuser `postgres` |
 | 127.0.0.1:4222, 127.0.0.1:8000 | NATS; Centrifugo server API |
 | http://localhost:9001, http://localhost:8585 | SonarQube (`--profile quality`); Microcks (`--profile contract`) |
 | 127.0.0.1:6379 | Valkey (`--profile cache`) |

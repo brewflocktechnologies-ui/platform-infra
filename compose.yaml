@@ -21,7 +21,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: mydb
+      POSTGRES_DB: platform
       PGDATA: /var/lib/postgresql/data/pgdata
     command: ["postgres", "-c", "track_io_timing=on", "-c", "log_min_duration_statement=500"]
     volumes:
@@ -42,7 +42,7 @@ services:
     command: ["--action", "migrate"]
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-local}
-      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-mydb}
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-platform}
       DB_USER: postgres
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     depends_on:
@@ -71,7 +71,7 @@ services:
         fi
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      DB_NAME: ${DB_NAME:-mydb}
+      DB_NAME: ${DB_NAME:-platform}
       APP_PASSWORD: ${PLATFORM_APP_PASSWORD:?Set PLATFORM_APP_PASSWORD in .env}
       MIGRATOR_PASSWORD: ${PLATFORM_MIGRATOR_PASSWORD:?Set PLATFORM_MIGRATOR_PASSWORD in .env}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}

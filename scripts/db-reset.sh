@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 grep -q '^COMPOSE_FILE=.*compose\.local\.yaml' .env || { echo "Not a developer machine: nothing changed." >&2; exit 1; }
-echo 'This DELETES every database in the local Postgres (mydb, platform_e2e, any other).'
+echo 'This DELETES every database in the local Postgres (platform, platform_e2e, any other).'
 read -r -p 'Type yes to continue: ' answer || answer=''
 [ "$answer" = "yes" ] || { echo 'Nothing changed.'; exit 1; }
 # Keycloak and OpenFGA keep their databases here too: stop everything, so they migrate again afterwards

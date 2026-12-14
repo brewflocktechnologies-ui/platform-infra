@@ -13,21 +13,36 @@ let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || !detail ? '' : `  (${detail})`}`); if (!ok) failed++; };
 
 // Through Traefik, which picks the service by host name
+// A service just started or recreated can refuse or reset its first connections: try for about half a minute
+async function retry(attempt) {
+  for (let tries = 1; ; tries++) {
+    try {
+      const result = await attempt();
+      if (tries >= 30 || ![502, 503, 504].includes(result.status)) return result;
+    } catch (error) {
+      if (tries >= 30) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+
 function keycloak(path, form) {
-  return new Promise((resolve, reject) => {
+  return retry(() => new Promise((resolve, reject) => {
     const body = form && new URLSearchParams(form).toString();
     const req = http.request({ host: '127.0.0.1', port: env.TRAEFIK_HTTP_PORT || 80, path, method: form ? 'POST' : 'GET',
       headers: { host: authHost, ...(body && { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) }) } },
     res => { let text = ''; res.on('data', c => text += c); res.on('end', () => { try { resolve({ status: res.statusCode, data: JSON.parse(text) }); } catch { resolve({ status: res.statusCode, data: null }); } }); });
     req.on('error', reject);
     req.end(body);
-  });
+  }));
 }
 
-async function openfga(path, body, key = env.OPENFGA_PRESHARED_KEY) {
-  const response = await fetch(fga + path, { method: body ? 'POST' : 'GET',
-    headers: { ...(key && { authorization: `Bearer ${key}` }), 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
-  return { status: response.status, data: await response.json().catch(() => null) };
+function openfga(path, body, key = env.OPENFGA_PRESHARED_KEY) {
+  return retry(async () => {
+    const response = await fetch(fga + path, { method: body ? 'POST' : 'GET',
+      headers: { ...(key && { authorization: `Bearer ${key}` }), 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: response.status, data: await response.json().catch(() => null) };
+  });
 }
 
 async function ensureStore() {
@@ -90,5 +105,5 @@ if (process.argv[2] === 'persisted') {
 } else {
   await verifyKeycloak();
   await verifyOpenfga();
-  process.exit(failed ? 1 : 0);
+  process.exitCode = failed ? 1 : 0;
 }
