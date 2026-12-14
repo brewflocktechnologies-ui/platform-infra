@@ -36,12 +36,12 @@ function Read-EnvValue($file, $key) {
 function Update-EnvFile($file, $example, [hashtable]$values) {
     if (-not (Test-Path $file)) { Copy-Item $example $file; Write-Host "created  $file" }
     $lines = [Collections.Generic.List[string]](Get-Content $file)
-    $have = $lines | ForEach-Object { if ($_ -match '^([A-Z_]+)=') { $Matches[1] } }
+    $have = $lines | ForEach-Object { if ($_ -match '^([A-Z0-9_]+)=') { $Matches[1] } }
     Get-Content $example | ForEach-Object {
-        if ($_ -match '^([A-Z_]+)=' -and $have -notcontains $Matches[1]) { $lines.Add($_) }
+        if ($_ -match '^([A-Z0-9_]+)=' -and $have -notcontains $Matches[1]) { $lines.Add($_) }
     }
     for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -match '^([A-Z_]+)=$' -and $values.ContainsKey($Matches[1])) {
+        if ($lines[$i] -match '^([A-Z0-9_]+)=$' -and $values.ContainsKey($Matches[1])) {
             $lines[$i] = "$($Matches[1])=$($values[$Matches[1]])"
         }
     }
@@ -73,6 +73,15 @@ Update-EnvFile $infraEnv (Join-Path $root 'env\local.env.example') @{
     PLATFORM_MIGRATOR_PASSWORD = New-Secret
     PLATFORM_MONITOR_PASSWORD = New-Secret
     GRAFANA_ADMIN_PASSWORD = New-Secret
+    VALKEY_PASSWORD = New-Secret
+    KEYCLOAK_DB_PASSWORD = New-Secret
+    KEYCLOAK_ADMIN_PASSWORD = New-Secret
+    PLATFORM_CORE_CLIENT_SECRET = New-Secret
+    KEYCLOAK_TEST_USER_PASSWORD = New-Secret
+    OPENFGA_DB_PASSWORD = New-Secret
+    OPENFGA_PRESHARED_KEY = New-Secret
+    S3_ACCESS_KEY = New-Secret
+    S3_SECRET_KEY = New-Secret
     CENTRIFUGO_API_KEY = $apiKey
     CENTRIFUGO_TOKEN_SECRET = $tokenSecret
 }

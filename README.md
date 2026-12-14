@@ -50,6 +50,8 @@ docker compose up -d
 docker compose ps
 ```
 
+The optional cache and file storage use ports 6379 and 8333.
+
 The first run downloads and builds images, and creates the database tables and roles. Wait until the services are healthy.
 
 ### 5. Run the API
@@ -87,6 +89,8 @@ Open both pages and set the agent to Online:
 | Command | What |
 |---|---|
 | `docker compose up -d` | Database (migrated), gateway, messaging, realtime |
+| `scripts/up-local.sh cache storage identity` | Also the named parts, all off by default: see [the runbook](docs/runbooks/local.md) |
+| `scripts/verify-local.sh` | Check all of it |
 | `docker compose --profile observability up -d` | Also metrics, logs, traces and alerts (about 0.6 GB): see [docs/observability](docs/observability/README.md) |
 | `docker compose --profile quality up -d` | Also SonarQube (about 2.4 GB) |
 | `docker compose --profile contract up -d` | Also Microcks (about 0.4 GB) |
@@ -112,6 +116,9 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | 127.0.0.1:5432 | Postgres, database `mydb`, superuser `postgres` |
 | 127.0.0.1:4222, 127.0.0.1:8000 | NATS; Centrifugo server API |
 | http://localhost:9001, http://localhost:8585 | SonarQube (`--profile quality`); Microcks (`--profile contract`) |
+| 127.0.0.1:6379 | Valkey (`--profile cache`) |
+| http://auth.platform.localhost, http://127.0.0.1:8090 | Keycloak; OpenFGA (`--profile identity`) |
+| http://127.0.0.1:8333 | SeaweedFS S3 (`--profile storage`) |
 
 `*.localhost` resolves to 127.0.0.1 in browsers and in curl. A tool that does not resolve it can call `http://127.0.0.1` with the header `Host: api.platform.localhost`.
 
@@ -121,6 +128,7 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 |---|---|
 | `compose.yaml` | The stack, the same in every environment; publishes no port |
 | `compose.local.yaml` | Loopback ports, host-run routes, migrations from the checkout |
+| `compose.stage.yaml` | A single server: TLS, only ports 80 and 443 |
 | `compose.tools.yaml` | SonarQube and Microcks |
 | `env/local.env.example` | Becomes `.env`, which also selects the compose files |
 | `traefik/routes/` | One route per service running on the developer's machine |

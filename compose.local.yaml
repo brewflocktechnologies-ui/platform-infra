@@ -38,3 +38,24 @@ services:
     ports:
       # Server API, for a service running on the host
       - "127.0.0.1:8000:8000"
+
+  valkey:
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+
+  # Development mode with a throwaway realm and test user. Never used on a server.
+  keycloak:
+    command: ["start-dev", "--import-realm"]
+    environment:
+      PLATFORM_CORE_CLIENT_SECRET: ${PLATFORM_CORE_CLIENT_SECRET:-}
+      KEYCLOAK_TEST_USER_PASSWORD: ${KEYCLOAK_TEST_USER_PASSWORD:-}
+    volumes:
+      - ./keycloak/realm-platform-dev.json:/opt/keycloak/data/import/realm-platform-dev.json:ro
+
+  openfga:
+    ports:
+      - "127.0.0.1:${OPENFGA_PORT:-8090}:8080"
+
+  seaweedfs:
+    ports:
+      - "127.0.0.1:${S3_PORT:-8333}:8333"

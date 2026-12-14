@@ -1,6 +1,8 @@
 # The platform's infrastructure, one instance of each, the same in every environment.
-# Environment differences live in an overlay (compose.local.yaml, later compose.vps.yaml) and in .env,
-# which also selects the files through COMPOSE_FILE. Nothing here publishes a port.
+# Environment differences live in an overlay (compose.local.yaml, compose.stage.yaml) and in .env, which also
+# selects the files through COMPOSE_FILE. Nothing here publishes a port.
+# Optional parts are profiles, all off by default: cache (Valkey), identity (Keycloak, OpenFGA),
+# storage (SeaweedFS S3).
 #
 #   docker compose up -d
 #
@@ -13,8 +15,9 @@ services:
   # The one Postgres server. platform-db owns what is inside it: schema, migrations, roles.
   # track_io_timing and log_min_duration_statement: block read/write times, and log statements over 500 ms.
   postgres:
-    image: postgres:18-alpine
+    image: postgres:18.7-alpine
     container_name: platform-db-local
+    mem_limit: ${POSTGRES_MEM_LIMIT:-1g}
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -49,20 +52,30 @@ services:
       - platform-db-net
 
   # One-off, after the migrations: roles, passwords, grants and session limits (platform-db's
-  # roles.sql, safe to repeat). Without it a new database has no platform_app login.
+  # roles.sql, safe to repeat). Without it a new database has no platform_app login. Then the separate
+  # databases of Keycloak and OpenFGA (vendor-databases.sql), when their passwords are set.
   db-roles:
-    image: postgres:18-alpine
+    image: postgres:18.7-alpine
     entrypoint: ["sh", "-c"]
     command:
-      - >-
-        psql -h postgres -U postgres -d "$$DB_NAME" -q -v ON_ERROR_STOP=1
-        -v app_password="$$APP_PASSWORD" -v migrator_password="$$MIGRATOR_PASSWORD"
-        $${MONITOR_PASSWORD:+-v monitor_password=$$MONITOR_PASSWORD} -f /bootstrap/roles.sql
+      - |
+        set -e
+        run() { psql -h postgres -U postgres -d "$$DB_NAME" -q -v ON_ERROR_STOP=1 "$$@"; }
+        run -v app_password="$$APP_PASSWORD" -v migrator_password="$$MIGRATOR_PASSWORD" \
+          $${MONITOR_PASSWORD:+-v monitor_password=$$MONITOR_PASSWORD} -f /bootstrap/roles.sql
+        if [ -f /bootstrap/vendor-databases.sql ]; then
+          run $${KEYCLOAK_DB_PASSWORD:+-v keycloak_password=$$KEYCLOAK_DB_PASSWORD} \
+            $${OPENFGA_DB_PASSWORD:+-v openfga_password=$$OPENFGA_DB_PASSWORD} -f /bootstrap/vendor-databases.sql
+        else
+          echo "platform-db has no vendor-databases.sql: the identity profile needs it" >&2
+        fi
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       DB_NAME: ${DB_NAME:-mydb}
       APP_PASSWORD: ${PLATFORM_APP_PASSWORD:?Set PLATFORM_APP_PASSWORD in .env}
       MIGRATOR_PASSWORD: ${PLATFORM_MIGRATOR_PASSWORD:?Set PLATFORM_MIGRATOR_PASSWORD in .env}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      OPENFGA_DB_PASSWORD: ${OPENFGA_DB_PASSWORD:-}
     depends_on:
       db-migrate:
         condition: service_completed_successfully
@@ -72,6 +85,7 @@ services:
   traefik:
     image: traefik:v3.8.2
     container_name: platform-traefik
+    mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
     restart: unless-stopped
     volumes:
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
@@ -86,8 +100,9 @@ services:
 
   # Durable event log between the services and realtime delivery.
   nats:
-    image: nats:2-alpine
+    image: nats:2.15.3-alpine
     container_name: platform-nats
+    mem_limit: ${NATS_MEM_LIMIT:-512m}
     restart: unless-stopped
     command: ["-js", "-sd", "/data", "-m", "8222"]
     volumes:
@@ -102,8 +117,9 @@ services:
 
   # Delivers realtime events to browsers. Only /connection (WebSocket) goes through the gateway.
   centrifugo:
-    image: centrifugo/centrifugo:v6
+    image: centrifugo/centrifugo:v6.10.5
     container_name: platform-centrifugo
+    mem_limit: ${CENTRIFUGO_MEM_LIMIT:-512m}
     restart: unless-stopped
     command: ["centrifugo", "-c", "/centrifugo/config.json"]
     environment:
@@ -125,8 +141,179 @@ services:
       - traefik.http.routers.centrifugo.priority=1000
       - traefik.http.services.centrifugo.loadbalancer.server.port=8000
 
+  # Cache and short-lived state (rate limits, presence). Never the only copy of anything.
+  valkey:
+    image: valkey/valkey:9.2.2-alpine
+    container_name: platform-valkey
+    profiles: ["cache"]
+    restart: unless-stopped
+    mem_limit: ${VALKEY_MEM_LIMIT:-256m}
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - sh
+      - -c
+      - |
+        [ -n "$$VALKEY_PASSWORD" ] || { echo "VALKEY_PASSWORD is empty: run scripts/bootstrap" >&2; exit 1; }
+        exec valkey-server /etc/valkey/valkey.conf --requirepass "$$VALKEY_PASSWORD"
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
+      VALKEYCLI_AUTH: ${VALKEY_PASSWORD:-}
+    volumes:
+      - ./valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - platform-local
+
+  # ---- identity profile ----
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: platform-keycloak
+    profiles: ["identity"]
+    restart: unless-stopped
+    mem_limit: ${KEYCLOAK_MEM_LIMIT:-1g}
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - bash
+      - -c
+      - |
+        [ -n "$$KC_DB_PASSWORD" ] && [ -n "$$KC_BOOTSTRAP_ADMIN_PASSWORD" ] || { echo "Keycloak passwords are empty: run scripts/bootstrap" >&2; exit 1; }
+        exec /opt/keycloak/bin/kc.sh "$$@"
+      - kc
+    command: ["start"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KC_HOSTNAME: ${KEYCLOAK_URL:-http://auth.platform.localhost}
+      # Services inside Docker reach it as http://keycloak:8080; tokens keep the public issuer
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    networks:
+      - platform-local
+      - platform-db-net
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=platform-local
+      - traefik.http.routers.keycloak.rule=Host(`${AUTH_HOST:-auth.platform.localhost}`)
+      - traefik.http.routers.keycloak.entrypoints=web
+      - traefik.http.services.keycloak.loadbalancer.server.port=8080
+
+  openfga-migrate:
+    image: openfga/openfga:v1.23.1
+    profiles: ["identity"]
+    command: ["migrate"]
+    environment: &openfga_datastore
+      OPENFGA_DATASTORE_ENGINE: postgres
+      OPENFGA_DATASTORE_URI: postgres://openfga:${OPENFGA_DB_PASSWORD:-}@postgres:5432/openfga?sslmode=disable
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    networks:
+      - platform-db-net
+
+  openfga:
+    image: openfga/openfga:v1.23.1
+    container_name: platform-openfga
+    profiles: ["identity"]
+    restart: unless-stopped
+    mem_limit: ${OPENFGA_MEM_LIMIT:-256m}
+    security_opt: ["no-new-privileges:true"]
+    command: ["run"]
+    environment:
+      <<: *openfga_datastore
+      OPENFGA_AUTHN_METHOD: preshared
+      OPENFGA_AUTHN_PRESHARED_KEYS: ${OPENFGA_PRESHARED_KEY:-}
+      OPENFGA_PLAYGROUND_ENABLED: "false"
+      OPENFGA_LOG_FORMAT: json
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/grpc_health_probe", "-addr=127.0.0.1:8081"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    depends_on:
+      openfga-migrate:
+        condition: service_completed_successfully
+    networks:
+      - platform-local
+      - platform-db-net
+
+  # ---- storage profile ----
+
+  # Only the S3 gateway listens on the network. The master, volume and filer ports have no authentication, so
+  # they stay inside the container.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57
+    container_name: platform-seaweedfs
+    profiles: ["storage"]
+    restart: unless-stopped
+    mem_limit: ${SEAWEEDFS_MEM_LIMIT:-512m}
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$AWS_ACCESS_KEY_ID" ] && [ -n "$$AWS_SECRET_ACCESS_KEY" ] || { echo "S3 keys are empty: run scripts/bootstrap" >&2; exit 1; }
+        exec weed "$$@"
+      - weed
+    command: ["server", "-dir=/data", "-ip=127.0.0.1", "-ip.bind=127.0.0.1", "-s3.ip.bind=0.0.0.0", "-master.volumeSizeLimitMB=1024", "-volume.max=20", "-s3", "-s3.port=8333"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
+    volumes:
+      - seaweedfs_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9333/cluster/status && nc -z 127.0.0.1 8333"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    networks:
+      - platform-local
+
+  # One-off: the private bucket
+  storage-init:
+    image: curlimages/curl:8.24.0
+    profiles: ["storage"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        code=$$(curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 --user "$$KEY:$$SECRET" -X PUT "http://seaweedfs:8333/$$BUCKET")
+        case "$$code" in 200|409) echo "bucket $$BUCKET ready" ;; *) echo "could not create bucket: HTTP $$code" >&2; exit 1 ;; esac
+    environment:
+      KEY: ${S3_ACCESS_KEY:-}
+      SECRET: ${S3_SECRET_KEY:-}
+      BUCKET: ${S3_BUCKET:-platform-attachments}
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    networks:
+      - platform-local
+
 volumes:
   # Fixed names, so data survives a change of folder or project name
+  valkey_data:
+    name: platform-local_valkey_data
+  seaweedfs_data:
+    name: platform-local_seaweedfs_data
   postgres_data:
     name: platform-db_postgres_data
   nats_data:

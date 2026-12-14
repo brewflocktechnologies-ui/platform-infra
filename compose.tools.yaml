@@ -5,7 +5,7 @@
 services:
   # Code quality, shared by every repository. http://localhost:9001
   sonarqube:
-    image: sonarqube:community
+    image: sonarqube:26.12.0.136340-community
     container_name: platform-sonarqube
     profiles: ["quality", "tools"]
     mem_limit: 3g
@@ -20,7 +20,7 @@ services:
 
   # Contract testing against OpenAPI. http://localhost:8585
   microcks:
-    image: quay.io/microcks/microcks-uber:latest
+    image: quay.io/microcks/microcks-uber@sha256:a44c6d220ec38f3015ffd5a2e358254907dfef2f6e16c16b8cfa889328b6b82f
     container_name: platform-microcks
     profiles: ["contract", "tools"]
     mem_limit: 1g

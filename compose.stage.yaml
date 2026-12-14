@@ -1,0 +1,81 @@
+# A single server (the test VPS). Publishes only 80 and 443, serves TLS, and gives Traefik a read-only view of
+# Docker instead of the socket. Use with env/stage.env.example:  COMPOSE_FILE=compose.yaml:compose.stage.yaml
+# Not yet run against a real server.
+services:
+  db-migrate:
+    image: ${MIGRATOR_IMAGE:?Set MIGRATOR_IMAGE to the image built from platform-db}
+
+  db-roles:
+    volumes:
+      # platform-db's deploy/ops/bootstrap, copied to the server
+      - ${PLATFORM_DB_BOOTSTRAP_DIR:?Set PLATFORM_DB_BOOTSTRAP_DIR}:/bootstrap:ro
+
+  traefik-socket-proxy:
+    image: tecnativa/docker-socket-proxy:3.4
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      NETWORKS: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - traefik-docker
+
+  traefik:
+    depends_on:
+      - traefik-socket-proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    # No socket, no configuration file and no dashboard route here: flags only
+    volumes: !override
+      - traefik_acme:/acme
+    command:
+      - --ping=true
+      - --log.level=INFO
+      - --accesslog=true
+      - --providers.docker=true
+      - --providers.docker.endpoint=tcp://traefik-socket-proxy:2375
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=platform-local
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?Set ACME_EMAIL}
+      - --certificatesresolvers.le.acme.storage=/acme/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      # Staging certificates until it works; then set the production directory URL
+      - --certificatesresolvers.le.acme.caserver=${ACME_CA_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
+    networks:
+      - platform-local
+      - traefik-docker
+
+  centrifugo:
+    environment:
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set ALLOWED_ORIGINS}
+    labels:
+      - traefik.http.routers.centrifugo.entrypoints=websecure
+      - traefik.http.routers.centrifugo.tls.certresolver=le
+
+  # Public: the application realms and their pages only. The master realm and the admin console are reached
+  # through an SSH tunnel to 127.0.0.1:8180 on the server.
+  keycloak:
+    environment:
+      KC_HOSTNAME: ${KEYCLOAK_URL:?Set KEYCLOAK_URL, for example https://auth.example.com}
+      KC_HOSTNAME_ADMIN: http://localhost:8180
+    ports:
+      - "127.0.0.1:8180:8080"
+    labels:
+      - traefik.http.routers.keycloak.rule=Host(`${AUTH_HOST:?Set AUTH_HOST}`) && (PathPrefix(`/realms/`) || PathPrefix(`/resources/`)) && !PathPrefix(`/realms/master`)
+      - traefik.http.routers.keycloak.entrypoints=websecure
+      - traefik.http.routers.keycloak.tls.certresolver=le
+
+volumes:
+  traefik_acme:
+    name: platform-stage_traefik_acme
+
+networks:
+  traefik-docker:
+    internal: true

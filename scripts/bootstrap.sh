@@ -28,7 +28,7 @@ env_value() {
 # Creates the file from its example and adds settings the example gained since
 env_file() {
     [ -f "$1" ] || { cp "$2" "$1"; echo "created  $1"; }
-    grep -E '^[A-Z_]+=' "$2" | tr -d '\r' | while IFS= read -r line; do
+    grep -E '^[A-Z0-9_]+=' "$2" | tr -d '\r' | while IFS= read -r line; do
         grep -q "^${line%%=*}=" "$1" || printf '\n%s\n' "$line" >>"$1"
     done
 }
@@ -63,6 +63,15 @@ fill "$infra_env" PLATFORM_APP_PASSWORD "$app_password"
 fill "$infra_env" PLATFORM_MIGRATOR_PASSWORD "$(new_secret)"
 fill "$infra_env" PLATFORM_MONITOR_PASSWORD "$(new_secret)"
 fill "$infra_env" GRAFANA_ADMIN_PASSWORD "$(new_secret)"
+fill "$infra_env" VALKEY_PASSWORD "$(new_secret)"
+fill "$infra_env" KEYCLOAK_DB_PASSWORD "$(new_secret)"
+fill "$infra_env" KEYCLOAK_ADMIN_PASSWORD "$(new_secret)"
+fill "$infra_env" PLATFORM_CORE_CLIENT_SECRET "$(new_secret)"
+fill "$infra_env" KEYCLOAK_TEST_USER_PASSWORD "$(new_secret)"
+fill "$infra_env" OPENFGA_DB_PASSWORD "$(new_secret)"
+fill "$infra_env" OPENFGA_PRESHARED_KEY "$(new_secret)"
+fill "$infra_env" S3_ACCESS_KEY "$(new_secret)"
+fill "$infra_env" S3_SECRET_KEY "$(new_secret)"
 fill "$infra_env" CENTRIFUGO_API_KEY "$api_key"
 fill "$infra_env" CENTRIFUGO_TOKEN_SECRET "$token_secret"
 
