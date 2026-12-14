@@ -1,7 +1,7 @@
 # The platform's infrastructure, one instance of each, the same in every environment.
 # Environment differences live in an overlay (compose.local.yaml, compose.stage.yaml) and in .env, which also
 # selects the files through COMPOSE_FILE. Nothing here publishes a port.
-# Optional parts are profiles, all off by default: cache (Valkey), identity (Keycloak, OpenFGA),
+# Optional parts are profiles, all off by default: cache (Valkey), identity (Keycloak), authorization (OpenFGA, not used yet),
 # storage (SeaweedFS S3).
 #
 #   docker compose up -d
@@ -27,7 +27,8 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # Over TCP: during first-boot initialisation only the socket answers, which is too early for the migrator
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -67,7 +68,7 @@ services:
           run $${KEYCLOAK_DB_PASSWORD:+-v keycloak_password=$$KEYCLOAK_DB_PASSWORD} \
             $${OPENFGA_DB_PASSWORD:+-v openfga_password=$$OPENFGA_DB_PASSWORD} -f /bootstrap/vendor-databases.sql
         else
-          echo "platform-db has no vendor-databases.sql: the identity profile needs it" >&2
+          echo "platform-db has no vendor-databases.sql: the identity and authorization profiles need it" >&2
         fi
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -220,7 +221,7 @@ services:
 
   openfga-migrate:
     image: openfga/openfga:v1.23.1
-    profiles: ["identity"]
+    profiles: ["authorization"]
     command: ["migrate"]
     environment: &openfga_datastore
       OPENFGA_DATASTORE_ENGINE: postgres
@@ -234,7 +235,7 @@ services:
   openfga:
     image: openfga/openfga:v1.23.1
     container_name: platform-openfga
-    profiles: ["identity"]
+    profiles: ["authorization"]
     restart: unless-stopped
     mem_limit: ${OPENFGA_MEM_LIMIT:-256m}
     security_opt: ["no-new-privileges:true"]
