@@ -1,0 +1,5 @@
+# platform-core running on the developer's machine; the port is METRICS_PORT in its .env
+scrape_configs:
+  - job_name: platform-core
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["host.docker.internal:9081"] }]

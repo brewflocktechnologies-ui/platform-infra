@@ -1,11 +1,13 @@
 # Developer and CI tools, never on a server. Memory heavy, so they start only on request:
-#   docker compose --profile tools up -d
+#   docker compose --profile quality up -d     SonarQube (2.4 GB)
+#   docker compose --profile contract up -d    Microcks (0.4 GB)
+#   docker compose --profile tools up -d       both
 services:
   # Code quality, shared by every repository. http://localhost:9001
   sonarqube:
     image: sonarqube:community
     container_name: platform-sonarqube
-    profiles: ["tools"]
+    profiles: ["quality", "tools"]
     mem_limit: 3g
     ports:
       - "127.0.0.1:9001:9000"
@@ -20,7 +22,7 @@ services:
   microcks:
     image: quay.io/microcks/microcks-uber:latest
     container_name: platform-microcks
-    profiles: ["tools"]
+    profiles: ["contract", "tools"]
     mem_limit: 1g
     ports:
       - "127.0.0.1:8585:8080"

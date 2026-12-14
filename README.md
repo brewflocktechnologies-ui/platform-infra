@@ -87,11 +87,16 @@ Open both pages and set the agent to Online:
 | Command | What |
 |---|---|
 | `docker compose up -d` | Database (migrated), gateway, messaging, realtime |
-| `docker compose --profile tools up -d` | Also SonarQube and Microcks (about 4 GB together) |
+| `docker compose --profile observability up -d` | Also metrics, logs, traces and alerts (about 0.6 GB): see [docs/observability](docs/observability/README.md) |
+| `docker compose --profile quality up -d` | Also SonarQube (about 2.4 GB) |
+| `docker compose --profile contract up -d` | Also Microcks (about 0.4 GB) |
 | `docker compose ps` | Wait for "healthy" |
-| `docker compose --profile tools down` | Stop; data stays in the volumes |
+| `docker compose --profile "*" down` | Stop everything; data stays in the volumes |
 | `.\scripts\db-migrate.ps1` | Apply a migration you just wrote, then the grants |
 | `.\scripts\db-reset.ps1` | Start from an empty database; asks first |
+
+Optional services are off by default. To have some start with every `up`, set `COMPOSE_PROFILES` in `.env`,
+for example `COMPOSE_PROFILES=observability,contract`.
 
 Every `up` runs two one-off containers: `db-migrate` (pending migrations) and `db-roles` (platform-db's `roles.sql`, which sets the role passwords to the ones in `.env`). Running platform-db's Gradle tasks by hand also works, but skips the grants.
 
@@ -106,7 +111,7 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | http://traefik.platform.localhost | Gateway dashboard |
 | 127.0.0.1:5432 | Postgres, database `mydb`, superuser `postgres` |
 | 127.0.0.1:4222, 127.0.0.1:8000 | NATS; Centrifugo server API |
-| http://localhost:9001, http://localhost:8585 | SonarQube; Microcks (`--profile tools`) |
+| http://localhost:9001, http://localhost:8585 | SonarQube (`--profile quality`); Microcks (`--profile contract`) |
 
 `*.localhost` resolves to 127.0.0.1 in browsers and in curl. A tool that does not resolve it can call `http://127.0.0.1` with the header `Host: api.platform.localhost`.
 

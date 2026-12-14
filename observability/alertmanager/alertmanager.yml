@@ -1,0 +1,12 @@
+# Alerts are grouped and held here, but sent nowhere: no notification destination has been chosen.
+# To deliver them, add an email_configs, slack_configs or webhook_configs block to the receiver, with any
+# secret read from a mounted file (for example api_url_file), never written here.
+route:
+  receiver: unconfigured
+  group_by: [alertname, job]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+
+receivers:
+  - name: unconfigured

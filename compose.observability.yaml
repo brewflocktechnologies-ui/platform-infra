@@ -1,0 +1,187 @@
+# Metrics, logs, traces and alerts for the platform. The monitoring services start only with the
+# "observability" profile; a plain "docker compose up -d" does not start them.
+#
+#   docker compose --profile observability up -d        (or scripts/observability.ps1 up)
+#
+# The same file is used in every environment; ports and retention differ per overlay. Nothing here publishes
+# a port. See docs/observability/README.md.
+x-observability: &observability
+  profiles: ["observability"]
+  restart: unless-stopped
+
+services:
+  # ---- existing services: joined to the monitoring network so they can be scraped ----
+  traefik:
+    networks: [platform-observability]
+  nats:
+    networks: [platform-observability]
+  centrifugo:
+    networks: [platform-observability]
+
+  # platform-db's roles.sql creates platform_monitor when this is set
+  db-roles:
+    environment:
+      MONITOR_PASSWORD: ${PLATFORM_MONITOR_PASSWORD:-}
+
+  # ---- monitoring ----
+  prometheus:
+    <<: *observability
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [platform-observability]
+
+  alertmanager:
+    <<: *observability
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    volumes:
+      - ./observability/alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+    networks: [platform-observability]
+
+  grafana:
+    <<: *observability
+    image: grafana/grafana:13.4.0
+    # Without a password Grafana would accept admin/admin: refuse to start instead
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        [ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "GRAFANA_ADMIN_PASSWORD is empty: run scripts/bootstrap" >&2; exit 1; };
+        exec /run.sh
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana-dashboards/platform-overview.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana-dashboards:ro
+      - grafana_data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [platform-observability]
+
+  loki:
+    <<: *observability
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml", "-config.expand-env=true"]
+    environment:
+      LOKI_RETENTION: ${LOKI_RETENTION:-168h}
+    volumes:
+      - ./observability/loki:/etc/loki:ro
+      - loki_data:/loki
+    networks: [platform-observability]
+
+  tempo:
+    <<: *observability
+    image: grafana/tempo:3.1.2
+    command: ["-config.file=/etc/tempo/tempo.yml", "-config.expand-env=true"]
+    environment:
+      TEMPO_RETENTION: ${TEMPO_RETENTION:-72h}
+    volumes:
+      - ./observability/tempo:/etc/tempo:ro
+      - tempo_data:/var/tempo
+    networks: [platform-observability]
+
+  # Receives OTLP, reads container logs, forwards both
+  alloy:
+    <<: *observability
+    image: grafana/alloy:v1.22.1
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --disable-reporting
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+    volumes:
+      - ./observability/alloy:/etc/alloy:ro
+      - alloy_data:/var/lib/alloy/data
+    networks: [platform-observability, observability-docker]
+
+  # The only monitoring container that touches the Docker socket, and it allows read requests only.
+  # Reading containers includes their settings and environment variables: see docs/observability.
+  docker-socket-proxy:
+    <<: *observability
+    image: tecnativa/docker-socket-proxy:3.4
+    environment:
+      CONTAINERS: "1"
+      NETWORKS: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [observability-docker]
+
+  postgres-exporter:
+    <<: *observability
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    environment:
+      DATA_SOURCE_URI: postgres:5432/${DB_NAME:-mydb}?sslmode=disable
+      DATA_SOURCE_USER: platform_monitor
+      DATA_SOURCE_PASS: ${PLATFORM_MONITOR_PASSWORD:-}
+    networks: [platform-observability, platform-db-net]
+
+  nats-exporter:
+    <<: *observability
+    image: natsio/prometheus-nats-exporter:0.20.3
+    command: ["-varz", "-connz", "-jsz=all", "http://platform-nats:8222"]
+    networks: [platform-observability]
+
+  # The Linux machine that runs Docker (on a developer's machine: the Rancher Desktop VM, not Windows)
+  node-exporter:
+    <<: *observability
+    image: prom/node-exporter:v1.13.1
+    # No host mount: on Windows "/" would mean the C: drive. A volume shows how full Docker's disk is;
+    # CPU, memory, load and disk I/O need no mount at all. Network figures are this container's own.
+    volumes:
+      - prometheus_data:/docker-disk:ro
+    networks: [platform-observability]
+
+  # No per-container metrics (cAdvisor) yet: with Docker's containerd image store it needs the containerd
+  # socket, which gives full control of the host. See docs/observability.
+
+volumes:
+  prometheus_data:
+    name: platform-observability_prometheus
+  alertmanager_data:
+    name: platform-observability_alertmanager
+  grafana_data:
+    name: platform-observability_grafana
+  loki_data:
+    name: platform-observability_loki
+  tempo_data:
+    name: platform-observability_tempo
+  alloy_data:
+    name: platform-observability_alloy
+
+networks:
+  platform-observability:
+    name: platform-observability
+  # Docker API access, nothing else
+  observability-docker:
+    name: platform-observability-docker
+    internal: true

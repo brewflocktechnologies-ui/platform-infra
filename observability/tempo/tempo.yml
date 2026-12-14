@@ -1,0 +1,33 @@
+# Monolithic Tempo 3, local storage: not replicated. No authentication, so it is never published.
+server:
+  http_listen_port: 3200
+  log_level: warn
+
+usage_report:
+  reporting_enabled: false
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/blocks
+    wal:
+      path: /var/tempo/wal
+
+# Retention is set in both places: the scheduler's default is 14 days
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: ${TEMPO_RETENTION}
+
+backend_worker:
+  compaction:
+    block_retention: ${TEMPO_RETENTION}

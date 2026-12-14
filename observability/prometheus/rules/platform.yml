@@ -1,0 +1,140 @@
+# Thresholds are starting points, to be adjusted once real load has been measured.
+groups:
+  - name: infrastructure
+    rules:
+      # Covers every scraped service, and the Docker host through node-exporter
+      - alert: TargetDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.job }} cannot be scraped" }
+      - alert: ServiceRestartLoop
+        expr: changes(process_start_time_seconds[15m]) > 3
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.job }} restarted more than 3 times in 15 minutes" }
+      - alert: HostMemoryPressure
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Less than 10% of memory is available" }
+      - alert: HostCpuHigh
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.90
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: "CPU above 90% for 15 minutes" }
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/docker-disk"} / node_filesystem_size_bytes{mountpoint="/docker-disk"} < 0.15
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: "Docker's disk has less than 15% free" }
+      - alert: DiskFillingUp
+        expr: predict_linear(node_filesystem_avail_bytes{mountpoint="/docker-disk"}[6h], 24 * 3600) < 0
+        for: 1h
+        labels: { severity: warning }
+        annotations: { summary: "Docker's disk will be full within a day at the current rate" }
+
+  # What the gateway sees of platform-core, and what it reports itself
+  - name: api
+    rules:
+      - alert: ApiUnavailable
+        expr: traefik_service_server_up{service=~"platform-core.*"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "The gateway's health check of {{ $labels.service }} is failing" }
+      - alert: ApiErrorRateHigh
+        expr: >-
+          sum(rate(traefik_service_requests_total{service=~"platform-core.*",code=~"5.."}[5m]))
+          / sum(rate(traefik_service_requests_total{service=~"platform-core.*"}[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "More than 5% of API requests fail" }
+      - alert: ApiLatencyHigh
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~"platform-core.*"}[5m]))) > 1.2
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "95th percentile API latency above 1.2 s" }
+
+      - alert: JvmHeapHigh
+        expr: >-
+          sum(jvm_memory_used_bytes{job="platform-core",area="heap"})
+          / sum(jvm_memory_max_bytes{job="platform-core",area="heap"} > 0) > 0.90
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Heap above 90% for 10 minutes" }
+      - alert: DbPoolSaturated
+        expr: hikaricp_connections_pending{job="platform-core"} > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "Requests are waiting for a database connection" }
+
+  - name: postgresql
+    rules:
+      - alert: PostgresUnavailable
+        expr: pg_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "PostgreSQL does not answer the exporter" }
+      - alert: PostgresConnectionsHigh
+        expr: sum(pg_stat_activity_count) / max(pg_settings_max_connections) > 0.80
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "More than 80% of connections are in use" }
+      - alert: PostgresLongTransaction
+        expr: max by (datname) (pg_stat_activity_max_tx_duration{state!="idle"}) > 300
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "A transaction in {{ $labels.datname }} has run for over 5 minutes" }
+      - alert: PostgresDeadlocks
+        expr: increase(pg_stat_database_deadlocks[10m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: "Deadlocks in {{ $labels.datname }}" }
+
+  - name: nats
+    rules:
+      - alert: NatsUnavailable
+        expr: absent(gnatsd_varz_connections)
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "The NATS server reports nothing" }
+      - alert: NatsStorageHigh
+        expr: jetstream_server_total_message_bytes / jetstream_server_max_storage > 0.80
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "JetStream storage above 80%" }
+      - alert: NatsConsumerBacklog
+        expr: jetstream_consumer_num_pending + jetstream_consumer_num_ack_pending > 100
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.consumer_name }} is {{ $value }} messages behind" }
+      - alert: NatsRedeliveries
+        expr: jetstream_consumer_num_redelivered > 50
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.consumer_name }} keeps redelivering messages" }
+
+  - name: centrifugo
+    rules:
+      - alert: RealtimeConnectionsDropped
+        expr: >-
+          sum(centrifugo_node_num_clients) < 0.5 * sum(centrifugo_node_num_clients offset 5m)
+          and sum(centrifugo_node_num_clients offset 5m) > 20
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "Half of the realtime connections went away" }
+
+  - name: observability
+    rules:
+      - alert: TraceExportFailing
+        expr: rate(otelcol_exporter_send_failed_spans_total[5m]) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Alloy cannot send traces to Tempo" }
+      - alert: LogsDropped
+        expr: sum by (reason) (increase(loki_write_dropped_entries_total[10m])) > 0
+        labels: { severity: warning }
+        annotations: { summary: "Alloy dropped log lines: {{ $labels.reason }}" }
+      - alert: AlertDeliveryFailing
+        expr: increase(alertmanager_notifications_failed_total[10m]) > 0 or increase(prometheus_notifications_errors_total[10m]) > 0
+        labels: { severity: critical }
+        annotations: { summary: "Alerts are not being delivered" }

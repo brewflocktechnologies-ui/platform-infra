@@ -61,6 +61,8 @@ token_secret="$(shared CENTRIFUGO_TOKEN_SECRET CENTRIFUGO_TOKEN_SECRET)"
 env_file "$infra_env" "$root/env/local.env.example"
 fill "$infra_env" PLATFORM_APP_PASSWORD "$app_password"
 fill "$infra_env" PLATFORM_MIGRATOR_PASSWORD "$(new_secret)"
+fill "$infra_env" PLATFORM_MONITOR_PASSWORD "$(new_secret)"
+fill "$infra_env" GRAFANA_ADMIN_PASSWORD "$(new_secret)"
 fill "$infra_env" CENTRIFUGO_API_KEY "$api_key"
 fill "$infra_env" CENTRIFUGO_TOKEN_SECRET "$token_secret"
 

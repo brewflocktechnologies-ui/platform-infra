@@ -71,6 +71,8 @@ $tokenSecret = Get-Shared 'CENTRIFUGO_TOKEN_SECRET' 'CENTRIFUGO_TOKEN_SECRET'
 Update-EnvFile $infraEnv (Join-Path $root 'env\local.env.example') @{
     PLATFORM_APP_PASSWORD = $appPassword
     PLATFORM_MIGRATOR_PASSWORD = New-Secret
+    PLATFORM_MONITOR_PASSWORD = New-Secret
+    GRAFANA_ADMIN_PASSWORD = New-Secret
     CENTRIFUGO_API_KEY = $apiKey
     CENTRIFUGO_TOKEN_SECRET = $tokenSecret
 }
