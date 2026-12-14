@@ -62,7 +62,13 @@ services:
   # Public: the application realms and their pages only. The master realm and the admin console are reached
   # through an SSH tunnel to 127.0.0.1:8180 on the server.
   keycloak:
+    # The realm "platform": the API client and the platform-admin role, no users. Imported once, when it does not exist
+    command: ["start", "--import-realm"]
+    volumes:
+      - ./keycloak/realm-platform.json:/opt/keycloak/data/import/realm-platform.json:ro
     environment:
+      API_HOST: ${API_HOST:?Set API_HOST}
+      PLATFORM_CORE_CLIENT_SECRET: ${PLATFORM_CORE_CLIENT_SECRET:?Set PLATFORM_CORE_CLIENT_SECRET}
       KC_HOSTNAME: ${KEYCLOAK_URL:?Set KEYCLOAK_URL, for example https://auth.example.com}
       KC_HOSTNAME_ADMIN: http://localhost:8180
     ports:

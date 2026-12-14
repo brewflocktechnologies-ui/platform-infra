@@ -137,6 +137,14 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | `env/local.env.example` | Becomes `.env`, which also selects the compose files |
 | `traefik/routes/` | One route per service running on the developer's machine |
 
+## The API on stage
+
+`compose.stage.yaml` starts Keycloak with the realm `platform` (`keycloak/realm-platform.json`: the client
+`platform-core` and the role `platform-admin`, no users). Set `PLATFORM_CORE_CLIENT_SECRET` and `KEYCLOAK_URL` in
+`.env`, create the first user in the console through the SSH tunnel, then start the API from `platform-core`
+with `docker-compose.stage.yml` (needs `APP_IMAGE`, `API_HOST`, `OIDC_ISSUER_URI` and the database settings).
+Not yet run against a real server.
+
 ## Adding a service
 
 **Runs in a container.** In the service's compose file, join the external network and add labels:
