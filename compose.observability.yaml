@@ -140,7 +140,7 @@ services:
     <<: *observability
     image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
     environment:
-      DATA_SOURCE_URI: postgres:5432/${DB_NAME:-mydb}?sslmode=disable
+      DATA_SOURCE_URI: postgres:5432/${DB_NAME:-platform}?sslmode=disable
       DATA_SOURCE_USER: platform_monitor
       DATA_SOURCE_PASS: ${PLATFORM_MONITOR_PASSWORD:-}
     networks: [platform-observability, platform-db-net]

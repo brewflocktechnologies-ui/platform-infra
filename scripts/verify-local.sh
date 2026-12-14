@@ -26,14 +26,13 @@ check "every published port is bound to this machine only" "${open:-none}" none
 
 echo "== postgres"
 pg() { docker exec -e PGPASSWORD="$2" platform-db-local psql -h 127.0.0.1 -U "$1" -d "$3" -Atc "$4" 2>&1; }
-check "application role connects to its database" "$(pg platform_app "$(val PLATFORM_APP_PASSWORD)" mydb 'select 1')" 1
+check "application role connects to its database" "$(pg platform_app "$(val PLATFORM_APP_PASSWORD)" platform 'select 1')" 1
 if [ $identity = yes ]; then
     check "keycloak role connects to its database" "$(pg keycloak "$(val KEYCLOAK_DB_PASSWORD)" keycloak 'select 1')" 1
     check "openfga role connects to its database" "$(pg openfga "$(val OPENFGA_DB_PASSWORD)" openfga 'select 1')" 1
     check "application role cannot open the keycloak database" "$(pg platform_app "$(val PLATFORM_APP_PASSWORD)" keycloak 'select 1' | grep -c 'permission denied' || true)" 1
     check "openfga role cannot open the keycloak database" "$(pg openfga "$(val OPENFGA_DB_PASSWORD)" keycloak 'select 1' | grep -c 'permission denied' || true)" 1
-    check "keycloak role cannot read platform tables" "$(pg keycloak "$(val KEYCLOAK_DB_PASSWORD)" mydb 'select count(*) from platform.tenant' | grep -c 'permission denied' || true)" 1
-    check "keycloak role cannot open the application database" "$(pg keycloak "$(val KEYCLOAK_DB_PASSWORD)" mydb 'select 1' | grep -c 'permission denied' || true)" 1
+    check "keycloak role cannot open the application database" "$(pg keycloak "$(val KEYCLOAK_DB_PASSWORD)" platform 'select 1' | grep -c 'permission denied' || true)" 1
 fi
 
 if [ $cache = yes ]; then
@@ -72,11 +71,11 @@ if [ "${1:-}" = "--persistence" ]; then
     [ $identity = yes ] && { recreate+=(keycloak openfga); before="$(node tests/identity.mjs init)"; }
     # New containers, so only what is in a named volume or the database can survive
     phase1 up -d --wait --force-recreate --no-deps "${recreate[@]}" >/dev/null
-    check "application database is back" "$(pg platform_app "$(val PLATFORM_APP_PASSWORD)" mydb 'select 1')" 1
+    check "application database is back" "$(pg platform_app "$(val PLATFORM_APP_PASSWORD)" platform 'select 1')" 1
     if [ $identity = yes ]; then
         check "openfga kept the permission itself" "$(node tests/identity.mjs persisted)" true
         check "openfga kept its store and model" "$(node tests/identity.mjs init)" "$before"
-        node tests/identity.mjs verify >/dev/null && echo "PASS  sign-in and checks work after the restart" || { echo "FAIL  identity after restart"; failed=1; }
+        if out="$(node tests/identity.mjs verify 2>&1)"; then echo "PASS  sign-in and checks work after the restart"; else echo "FAIL  identity after restart"; echo "$out"; failed=1; fi
     fi
     if [ $cache = yes ]; then check "valkey kept its key" "$(vk get verify:persist)" kept; vk del verify:persist >/dev/null; fi
     if [ $storage = yes ]; then check "storage kept its object" "$(s3 "$s3url")" kept; s3 -X DELETE "$s3url" >/dev/null; fi
