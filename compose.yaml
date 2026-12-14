@@ -134,6 +134,9 @@ services:
     command: ["centrifugo", "-c", "/centrifugo/config.json"]
     environment:
       CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?Set CENTRIFUGO_API_KEY in .env}
+      # config.json allows every origin: widgets run on customers' own sites, registered per tenant in the
+      # database, so no static list can name them. A connection needs a token platform-core signed (no cookie is
+      # used), and platform-core checks the origin before it issues one
       CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:?Set CENTRIFUGO_TOKEN_SECRET in .env}
     volumes:
       - ./centrifugo/config.json:/centrifugo/config.json:ro

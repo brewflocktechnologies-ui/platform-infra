@@ -9,6 +9,8 @@ http:
         - web
       service: platform-core-host
       priority: 1
+      middlewares:
+        - api-body-limit
     # The public chat routes: limited per source address, requests at most 16 KiB (429 and 413). The longer
     # path has the higher priority. The container's routers (its compose labels) sit above 10 and win while up.
     platform-core-host-widget:
@@ -42,6 +44,10 @@ http:
     chat-body-limit:
       buffering:
         maxRequestBodyBytes: 16384
+    # The rest of the API: no JSON of it is larger. Keep in step with platform-core's compose labels
+    api-body-limit:
+      buffering:
+        maxRequestBodyBytes: 65536
   services:
     platform-core-host:
       loadBalancer:

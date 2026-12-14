@@ -30,7 +30,8 @@ check "stage has no chat simulator" "$(echo "$stage_json" | grep -c 'chat-sim' |
 check "the chat simulator publishes no port and needs its profile" "$(echo "$local_json" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const s=JSON.parse(d).services["chat-sim"];console.log((s.ports||[]).length+" "+s.profiles)})')" "0 chat-sim"
 nats_command="$(echo "$local_json" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).services.nats.command.join(" ")))')"
 check "NATS starts only with a user and password" "$(echo "$nats_command" | grep -c -- '--pass') $(echo "$nats_command" | grep -c 'NATS_PASSWORD is empty')" "1 1"
-check "Centrifugo accepts the simulator's origin" "$(node -p 'require("./centrifugo/config.json").client.allowed_origins.includes("http://chat-sim.platform.localhost")')" true
+check "Centrifugo accepts any widget origin, on every environment" "$(node -p 'require("./centrifugo/config.json").client.allowed_origins.join()') $(echo "$stage_json" | grep -c 'ALLOWED_ORIGINS' || true)" "* 0"
+check "the host-run API route has a body limit" "$(tr -d '\r' <traefik/routes/platform-core.yml | grep -cE '^        - api-body-limit$')" 1
 check "host-run widget routes are rate and size limited" "$(tr -d '\r' <traefik/routes/platform-core.yml | grep -cE '^        - chat-(widget-rate|bootstrap-rate|body-limit)$')" 4
 for script in tests/chat-setup.mjs tests/chat-load/chat-load.mjs tests/chat-simulator/js/*.js; do
     check "$script parses" "$(node --check "$script" >/dev/null 2>&1 && echo ok || echo broken)" ok

@@ -53,8 +53,6 @@ services:
       - traefik-docker
 
   centrifugo:
-    environment:
-      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set ALLOWED_ORIGINS}
     labels:
       - traefik.http.routers.centrifugo.entrypoints=websecure
       - traefik.http.routers.centrifugo.tls.certresolver=le

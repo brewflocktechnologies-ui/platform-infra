@@ -65,22 +65,6 @@ const refresh = coalesce(async () => {
     list($('mine'), [], null, 'Not an agent');
   }
 
-  const inbox = $('inbox').value;
-  if (inbox) {
-    try {
-      const queue = (await call('GET', ws(`/inboxes/${inbox}/queue?limit=100`))).items;
-      $('waiting').textContent = queue.length;
-      list($('queue'), queue, entry => row(
-        `${entry.subject || 'No subject'} · ${entry.customerDisplayName || 'visitor'} · since ${new Date(entry.queuedAt).toLocaleTimeString()}`,
-        button('Claim', async () => { await act(`/queue-entries/${entry.id}/claim`)(); await select(entry.conversationId); })),
-        'Nothing waiting');
-    } catch (error) {
-      if (error.status !== 403 && error.status !== 404) throw error;
-      $('waiting').textContent = '-';
-      list($('queue'), [], null, error.message);
-    }
-  }
-
   if (supervisor) {
     try {
       list($('all'), (await call('GET', ws('/conversations?lifecycle=OPEN&limit=50'))).items, conversationRow, 'None');
@@ -91,6 +75,16 @@ const refresh = coalesce(async () => {
   }
   $('supervisor').hidden = !supervisor;
 
+  // Every queue the person may see, so that nothing waits out of sight behind a selection
+  const mayRead = inboxes.filter(inbox => supervisor || me?.inboxIds.includes(inbox.id));
+  const queue = (await Promise.all(mayRead.map(async inbox => (await call('GET', ws(`/inboxes/${inbox.id}/queue?limit=100`))).items)))
+    .flat().sort((a, b) => Date.parse(a.queuedAt) - Date.parse(b.queuedAt));
+  $('waiting').textContent = queue.length;
+  list($('queue'), queue, entry => row(`${entry.subject || 'No subject'} · ${entry.customerDisplayName || 'visitor'}`
+    + ` · ${inboxName(entry.inboxId)} · since ${new Date(entry.queuedAt).toLocaleTimeString()}`,
+    ...(me ? [button('Claim', async () => { await act(`/queue-entries/${entry.id}/claim`)(); await select(entry.conversationId); })] : [])),
+    mayRead.length ? 'Nothing waiting' : 'You are in no inbox');
+
   if (!open) return;
   const conversation = await call('GET', ws(`/conversations/${open}`));
   const mine = Boolean(me) && conversation.assignedAgentUserId === me.userId;
@@ -99,6 +93,9 @@ const refresh = coalesce(async () => {
     + (closed ? `closed (${conversation.closeReason})` : `${conversation.handlingState}${mine ? ', yours' : ''}`);
   for (const control of $('reply').elements) control.disabled = closed || !mine;
   $('close').disabled = $('transfer').disabled = closed || !(mine || supervisor);
+  // Only somewhere else is a transfer
+  for (const option of $('to').options) option.hidden = option.disabled = option.value === conversation.inboxId;
+  if ($('to').selectedOptions[0]?.disabled) $('to').value = [...$('to').options].find(o => !o.disabled)?.value ?? '';
   try {
     await view.sync();
     if (mine && view.lastSeq() > cursor && !document.hidden) {
@@ -143,13 +140,9 @@ $('start').addEventListener('submit', guard(async () => {
   open = view = me = undefined;
   $('conversation').hidden = true;
   inboxes = (await call('GET', ws('/inboxes'))).items;
-  for (const select of [$('inbox'), $('to')]) {
-    select.replaceChildren(...inboxes.map(i => el('option', `${i.name}${i.status === 'ACTIVE' ? '' : ' (inactive)'}`, { value: i.id })));
-  }
+  $('to').replaceChildren(...inboxes.map(i => el('option', `${i.name}${i.status === 'ACTIVE' ? '' : ' (inactive)'}`, { value: i.id })));
   $('desk').hidden = false;
   await refresh();
-  const own = inboxes.find(i => me?.inboxIds.includes(i.id));
-  if (own) $('inbox').value = own.id;
   await heartbeat();
   clearInterval(beat);
   beat = setInterval(() => heartbeat().catch(report), 15000);
@@ -161,7 +154,6 @@ $('status').addEventListener('change', guard(async () => {
   await call('PUT', '/agents/me/status', { status: $('status').value });
   await refresh();
 }));
-$('inbox').addEventListener('change', guard(refresh));
 $('reply').addEventListener('submit', guard(async () => {
   const body = $('body').value, id = open;
   if (!body.trim()) return;

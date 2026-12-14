@@ -15,7 +15,14 @@ export function realtime({ getToken, onConnected, onEvent, onState = () => {}, o
     if (stopped) return;
     onState('connecting');
     let auth;
-    try { auth = await getToken(); } catch (error) { return retry(error.message); }
+    try {
+      auth = await getToken();
+    } catch (error) {
+      // A refusal stays a refusal: the server disconnects with a reconnecting code and decides here
+      if (error.status !== 401 && error.status !== 403) return retry(error.message);
+      stopped = true;
+      return onState('revoked', error.message);
+    }
     if (stopped) return;
     const ws = socket = new WebSocket(auth.endpoint);
     let ping = 25, silence, renew;
