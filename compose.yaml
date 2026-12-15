@@ -263,6 +263,8 @@ services:
       DATABASE_PASSWORD: ${UNLEASH_DB_PASSWORD:-}
       DATABASE_SSL: "false"
       INIT_BACKEND_API_TOKENS: "default:${UNLEASH_ENVIRONMENT:-development}.${UNLEASH_BACKEND_SECRET:-}"
+      # Unleash uses the password only when the username is set too; otherwise it creates admin / unleash4all
+      UNLEASH_DEFAULT_ADMIN_USERNAME: admin
       UNLEASH_DEFAULT_ADMIN_PASSWORD: ${UNLEASH_ADMIN_PASSWORD:-}
       SEND_TELEMETRY: "false"
       CHECK_VERSION: "false"

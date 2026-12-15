@@ -45,6 +45,7 @@ echo "== flags"
 check "unleash role connects to its database" "$(pg unleash "$(val UNLEASH_DB_PASSWORD)" unleash 'select 1')" 1
 check "unleash role cannot open the application database" "$(pg unleash "$(val UNLEASH_DB_PASSWORD)" platform 'select 1' | grep -c 'permission denied' || true)" 1
 port="$(val UNLEASH_PORT)"; api="http://127.0.0.1:${port:-4242}/api/client/features"
+check "the flag console refuses the factory password" "$(printf '{"username":"admin","password":"unleash4all"}' | curl -s -H 'Content-Type: application/json' --data @- -w '\n%{http_code}' "http://127.0.0.1:${port:-4242}/auth/simple/login" | tail -n 1)" 401
 check "flags need a token" "$(curl -s -o /dev/null -w '%{http_code}' "$api")" 401
 check "the application token reads them" "$(printf 'header = "Authorization: default:development.%s"' "$(val UNLEASH_BACKEND_SECRET)" | curl -s -K - "$api" | grep -c capability.ai-chat)" 1
 fi
