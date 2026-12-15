@@ -22,7 +22,22 @@ http:
       middlewares:
         - bff-login-rate
         - bff-body-limit
+    # Looking a person up by e-mail (adding a team member): limited per source address, so the directory cannot be
+    # probed; platform-core also allows it only to those who may add members
+    platform-bff-host-lookup:
+      rule: Host(`agentweb.platform.localhost`) && Path(`/bff/api/v1/memberships/lookup`)
+      entryPoints:
+        - web
+      service: platform-bff-host
+      priority: 4
+      middlewares:
+        - bff-lookup-rate
+        - bff-body-limit
   middlewares:
+    bff-lookup-rate:
+      rateLimit:
+        average: 1
+        burst: 20
     bff-login-rate:
       rateLimit:
         average: 2
