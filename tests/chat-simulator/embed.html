@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat: widget on a host page</title>
+  <link rel="stylesheet" href="css/chat.css">
+  <script type="module" src="js/embed.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Chat: widget on a host page</h1>
+  </header>
+  <p>A stand-in for a customer's website. The widget is loaded from its own origin with the snippet below; this page is
+    the origin the widget site must allow (<code>http://chat-sim.platform.localhost</code>).</p>
+  <form id="load">
+    <label>Widget key <input id="key" required size="60" autocomplete="off"></label>
+    <label>API origin <input id="api" required size="40" value="http://api.platform.localhost"></label>
+    <label>Widget origin <input id="widget" required size="40" value="http://widget.platform.localhost"></label>
+    <button>Load widget</button>
+  </form>
+  <p id="status" role="status"></p>
+  <pre id="snippet"></pre>
+</body>
+</html>
