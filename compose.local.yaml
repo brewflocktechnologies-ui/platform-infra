@@ -69,6 +69,7 @@ services:
       - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
     environment:
       PLATFORM_CORE_CLIENT_SECRET: ${PLATFORM_CORE_CLIENT_SECRET:-}
+      PLATFORM_BFF_CLIENT_SECRET: ${PLATFORM_BFF_CLIENT_SECRET:-}
       KEYCLOAK_TEST_USER_PASSWORD: ${KEYCLOAK_TEST_USER_PASSWORD:-}
     volumes:
       - ./keycloak/realm-platform-dev.json:/opt/keycloak/data/import/realm-platform-dev.json:ro

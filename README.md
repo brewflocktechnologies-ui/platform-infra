@@ -70,6 +70,7 @@ It works if `http://api.platform.localhost/swagger-ui/index.html` loads.
 
 Chat signs people in with Keycloak, so start the identity part once; that also creates the test users
 (`agent01`..`agent10` and `customer01`, all `@example.test`, password `KEYCLOAK_TEST_USER_PASSWORD` in `.env`).
+The web apps sign in through `platform-bff` (`BE/platform-bff`), which is the confidential Keycloak client `platform-bff` (password grant on the back channel, access tokens carry the audience `platform-core`); its secret is `PLATFORM_BFF_CLIENT_SECRET` in `.env`. The browser never talks to Keycloak for sign-in and holds no token. `scripts/keycloak-dev-users.sh` adds the client to an existing realm (and removes the earlier browser-side `platform-agentweb` client), and turns on Keycloak's brute-force lock (five wrong passwords). `traefik/routes/platform-agentweb.yml` routes `agentweb.platform.localhost` to the dashboard's dev server on port 5173, and `traefik/routes/platform-bff.yml` routes its `/bff` path to the BFF on port 8082 (rate-limited on `/bff/login`); the BFF container's own labels take over while it runs. The BFF keeps its sessions in Valkey, so start the stack with the `cache` profile (`scripts/up-local.sh --all` does).
 In `INFRA\platform-infra`, with Git Bash for the first line:
 
 ```powershell
@@ -172,7 +173,7 @@ networks:
     external: true
 ```
 
-**Runs on the host** (IDE, `mvn spring-boot:run`, `npm run dev`). Add `traefik/routes/<service>.yml`, pointing at `http://host.docker.internal:<port>`; Traefik picks it up without a restart. See [platform-core.yml](traefik/routes/platform-core.yml). The port must equal the one in that service's `.env`.
+**Runs on the host** (IDE, `mvn spring-boot:run`, `npm run dev`). Add `traefik/routes/<service>.yml`, pointing at `http://host.docker.internal:<port>`; Traefik normally picks it up without a restart; on Docker Desktop for Windows a file added after the stack started was not noticed, so run `docker restart platform-traefik` if the host name answers 404. See [platform-core.yml](traefik/routes/platform-core.yml). The port must equal the one in that service's `.env`.
 
 A database for tests is another database in the same Postgres (`platform_e2e`), not another container.
 

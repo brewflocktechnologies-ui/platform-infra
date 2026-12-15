@@ -4,6 +4,10 @@
   "sslRequired": "none",
   "registrationAllowed": false,
   "accessTokenLifespan": 900,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900,
+  "waitIncrementSeconds": 60,
   "clients": [
     {
       "clientId": "platform-core",
@@ -23,6 +27,30 @@
         "http://api.platform.localhost",
         "http://localhost:5173"
       ],
+      "protocolMappers": [
+        {
+          "name": "audience-platform-core",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "platform-core",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "platform-bff",
+      "name": "platform-bff",
+      "description": "Backend-for-frontend of the web apps: signs people in with the app's own form and holds their tokens",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${PLATFORM_BFF_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
       "protocolMappers": [
         {
           "name": "audience-platform-core",
