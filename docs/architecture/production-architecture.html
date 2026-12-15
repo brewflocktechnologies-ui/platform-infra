@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform architecture: production deployment, sign-in and sign-up</title>
+<style>
+  :root {
+    --bg: #f6f4f2; --panel: #ffffff; --ink: #231f1e; --muted: #6b625f; --line: #d9d2ce;
+    --accent: #b0132b; --accent-soft: #fbe9ec;
+    --zone-public: #fdf1e3; --zone-edge: #fbe9ec; --zone-app: #e9f1fb; --zone-state: #eaf6ee; --zone-data: #f1ecfa; --zone-obs: #f1f1f1;
+    --box: #ffffff; --box-line: #8d8380; --built: #1f7a4d; --planned: #b26a00;
+    --arrow: #4a4240; --arrow-public: #b0132b; --arrow-async: #6a3fb5;
+    --seq-bg: #ffffff; --note: #fff7d6; --note-line: #d8bf5c; --warn: #fdecea;
+  }
+  :root[data-theme="dark"] {
+    --bg: #161312; --panel: #211d1c; --ink: #f1ebe8; --muted: #b3a8a4; --line: #3a3331;
+    --accent: #ff6b7e; --accent-soft: #3a1f25;
+    --zone-public: #2d2418; --zone-edge: #331d22; --zone-app: #18283a; --zone-state: #172b20; --zone-data: #251c38; --zone-obs: #262626;
+    --box: #2b2625; --box-line: #8d8380; --built: #56c78b; --planned: #f0a63a;
+    --arrow: #cfc5c1; --arrow-public: #ff6b7e; --arrow-async: #b79cf2;
+    --seq-bg: #211d1c; --note: #3a3418; --note-line: #8a7a2c; --warn: #3a1f1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 28px 32px 8px; max-width: 1320px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  .sub { margin: 0; color: var(--muted); max-width: 900px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 1320px; margin: 16px auto 0; padding: 0 32px; }
+  .tab { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 14px; border-radius: 999px; cursor: pointer; font: inherit; }
+  .tab[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:focus-visible, .theme:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .theme { margin-left: auto; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 14px; border-radius: 999px; cursor: pointer; font: inherit; }
+  main { max-width: 1320px; margin: 0 auto; padding: 16px 32px 48px; }
+  section[hidden] { display: none; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 4px; font-size: 18px; }
+  .card p { margin: 6px 0; }
+  .note-box { background: var(--warn); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 26px; height: 0; border-top: 2px solid var(--arrow); }
+  .sw.pub { border-color: var(--arrow-public); }
+  .sw.async { border-color: var(--arrow-async); border-top-style: dashed; }
+  .sw.box { width: 20px; height: 14px; border: 2px solid var(--built); border-radius: 4px; }
+  .sw.box.planned { border: 2px dashed var(--planned); }
+  svg { max-width: 100%; height: auto; display: block; }
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink); }
+  .zone { stroke: var(--line); stroke-width: 1; }
+  .zone-label { font-size: 12px; font-weight: 600; fill: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+  .comp { fill: var(--box); stroke: var(--built); stroke-width: 2; }
+  .comp.planned { stroke: var(--planned); stroke-dasharray: 6 4; }
+  .t1 { font-size: 14px; font-weight: 650; }
+  .t2 { font-size: 11.5px; fill: var(--muted); }
+  .arrow { fill: none; stroke: var(--arrow); stroke-width: 1.8; }
+  .arrow.pub { stroke: var(--arrow-public); }
+  .arrow.async { stroke: var(--arrow-async); stroke-dasharray: 6 4; }
+  .badge { fill: var(--accent); }
+  .badge-t { fill: #fff !important; font-size: 11px; font-weight: 700; text-anchor: middle; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num { width: 34px; font-weight: 700; color: var(--accent); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); }
+  .pill.built { color: var(--built); border-color: var(--built); }
+  .pill.planned { color: var(--planned); border-color: var(--planned); }
+  .seq { background: var(--seq-bg); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+  .seq text.part { font-size: 13px; font-weight: 650; text-anchor: middle; }
+  .seq text.part2 { font-size: 11px; fill: var(--muted); text-anchor: middle; }
+  .seq .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 5; }
+  .seq .pbox { fill: var(--box); stroke: var(--built); stroke-width: 2; }
+  .seq .pbox.planned { stroke: var(--planned); stroke-dasharray: 6 4; }
+  .seq .msg { fill: none; stroke: var(--arrow); stroke-width: 1.7; }
+  .seq .msg.ret { stroke-dasharray: 5 4; }
+  .seq .msg.pub { stroke: var(--arrow-public); }
+  .seq text.lbl { font-size: 12px; }
+  .seq text.lbl2 { font-size: 11px; fill: var(--muted); }
+  .seq .nbox { fill: var(--note); stroke: var(--note-line); }
+  .seq text.ntxt { font-size: 11.5px; }
+  .seq .phase { fill: var(--accent-soft); }
+  .seq text.phase-t { font-size: 12px; font-weight: 700; fill: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  footer { max-width: 1320px; margin: 0 auto; padding: 0 32px 32px; color: var(--muted); font-size: 13px; }
+  @media print { .bar, .theme { display: none; } section[hidden] { display: block; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Platform architecture: production deployment, sign-in and sign-up</h1>
+  <p class="sub">The multi-tenant AI-assisted customer support platform, drawn as the <strong>target production topology</strong> from what is built in the repositories today. There is no production deployment yet: the VPS and deployment repositories are reserved and only a stage compose file exists. Boxes outlined with a dashed line are planned or not wired yet.</p>
+</header>
+
+<div class="bar" role="tablist" aria-label="Views">
+  <button class="tab" role="tab" aria-selected="true" aria-controls="v-arch" id="t-arch">Components</button>
+  <button class="tab" role="tab" aria-selected="false" aria-controls="v-in" id="t-in">Sign-in &amp; sign-out</button>
+  <button class="tab" role="tab" aria-selected="false" aria-controls="v-up" id="t-up">Sign-up &amp; onboarding</button>
+  <button class="tab" role="tab" aria-selected="false" aria-controls="v-cust" id="t-cust">Customer chat entry</button>
+  <button class="tab" role="tab" aria-selected="false" aria-controls="v-prod" id="t-prod">Production checklist</button>
+  <button class="theme" id="theme" type="button">Dark theme</button>
+</div>
+
+<main>
+<!-- ============ COMPONENTS ============ -->
+<section id="v-arch" role="tabpanel" aria-labelledby="t-arch">
+  <div class="card">
+    <h2>Component architecture (production)</h2>
+    <p>Only the gateway is public. Everything else sits on private Docker networks with no published ports. The browser never talks to Keycloak or to the core API for staff work: it talks to the backend-for-frontend (BFF), which holds the tokens.</p>
+    <div class="legend">
+      <span><i class="sw"></i> internal call</span>
+      <span><i class="sw pub"></i> public (internet) traffic</span>
+      <span><i class="sw async"></i> asynchronous or realtime</span>
+      <span><i class="sw box"></i> built</span>
+      <span><i class="sw box planned"></i> planned / not wired yet</span>
+    </div>
+    <svg id="arch" viewBox="0 0 1240 800" role="img" aria-label="Component architecture diagram">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--arrow)"/></marker>
+        <marker id="ahp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--arrow-public)"/></marker>
+        <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--arrow-async)"/></marker>
+      </defs>
+
+      <!-- zones -->
+      <rect class="zone" x="10" y="4" width="1220" height="86" rx="14" fill="var(--zone-public)"/><text class="zone-label" x="24" y="24">Internet</text>
+      <rect class="zone" x="10" y="108" width="1220" height="92" rx="14" fill="var(--zone-edge)"/><text class="zone-label" x="24" y="128">Edge: the only public entry (80 / 443)</text>
+      <rect class="zone" x="10" y="214" width="1220" height="124" rx="14" fill="var(--zone-app)"/><text class="zone-label" x="24" y="234">Applications (private)</text>
+      <rect class="zone" x="10" y="352" width="1220" height="120" rx="14" fill="var(--zone-state)"/><text class="zone-label" x="24" y="372">Identity, session and flags (private)</text>
+      <rect class="zone" x="10" y="486" width="1220" height="190" rx="14" fill="var(--zone-data)"/><text class="zone-label" x="24" y="506">Data and messaging (private, no published ports)</text>
+      <rect class="zone" x="10" y="690" width="1220" height="100" rx="14" fill="var(--zone-obs)"/><text class="zone-label" x="24" y="710">Observability (private; Grafana behind its own login)</text>
+
+      <!-- internet -->
+      <rect class="comp" x="150" y="30" width="330" height="48" rx="10"/><text class="t1" x="315" y="52" text-anchor="middle">Agents and administrators</text><text class="t2" x="315" y="68" text-anchor="middle">browser, the dashboard (Vue SPA)</text>
+      <rect class="comp planned" x="740" y="30" width="330" height="48" rx="10"/><text class="t1" x="905" y="52" text-anchor="middle">Customers (website visitors)</text><text class="t2" x="905" y="68" text-anchor="middle">chat widget on the customer's own site</text>
+
+      <!-- edge -->
+      <rect class="comp" x="40" y="140" width="1160" height="50" rx="10"/>
+      <text class="t1" x="620" y="162" text-anchor="middle">Traefik gateway</text>
+      <text class="t2" x="620" y="180" text-anchor="middle">TLS · host and path routing · rate limits (login, chat bootstrap) · request body limits · health-checked backends</text>
+
+      <!-- apps -->
+      <rect class="comp planned" x="30" y="248" width="200" height="76" rx="10"/><text class="t1" x="130" y="274" text-anchor="middle">Dashboard (static)</text><text class="t2" x="130" y="291" text-anchor="middle">platform-agentweb build in an</text><text class="t2" x="130" y="305" text-anchor="middle">nginx container (dev server today)</text>
+      <rect class="comp" x="270" y="248" width="200" height="76" rx="10"/><text class="t1" x="370" y="274" text-anchor="middle">platform-bff</text><text class="t2" x="370" y="291" text-anchor="middle">sign-in form login, session,</text><text class="t2" x="370" y="305" text-anchor="middle">/bff/api proxy (Spring Boot, JVM)</text>
+      <rect class="comp" x="540" y="248" width="260" height="76" rx="10"/><text class="t1" x="670" y="274" text-anchor="middle">platform-core</text><text class="t2" x="670" y="291" text-anchor="middle">identity · tenancy · organization · entitlement ·</text><text class="t2" x="670" y="305" text-anchor="middle">features · chat (Spring Boot, native image)</text>
+      <rect class="comp planned" x="870" y="248" width="200" height="76" rx="10"/><text class="t1" x="970" y="274" text-anchor="middle">Chat widget (static JS)</text><text class="t2" x="970" y="291" text-anchor="middle">FE/CHATWIDGET, not built yet;</text><text class="t2" x="970" y="305" text-anchor="middle">a simulator exists for tests</text>
+
+      <!-- state -->
+      <rect class="comp planned" x="30" y="392" width="190" height="64" rx="10"/><text class="t1" x="125" y="416" text-anchor="middle">AI agent platform</text><text class="t2" x="125" y="432" text-anchor="middle">platform-synkora, imported,</text><text class="t2" x="125" y="446" text-anchor="middle">not integrated yet</text>
+      <rect class="comp" x="270" y="392" width="170" height="64" rx="10"/><text class="t1" x="355" y="416" text-anchor="middle">Valkey</text><text class="t2" x="355" y="432" text-anchor="middle">BFF sessions and</text><text class="t2" x="355" y="446" text-anchor="middle">tokens (password-protected)</text>
+      <rect class="comp" x="480" y="392" width="190" height="64" rx="10"/><text class="t1" x="575" y="416" text-anchor="middle">Keycloak</text><text class="t2" x="575" y="432" text-anchor="middle">realm "platform": users, roles,</text><text class="t2" x="575" y="446" text-anchor="middle">tokens (not publicly routed)</text>
+      <rect class="comp" x="960" y="392" width="190" height="64" rx="10"/><text class="t1" x="1055" y="416" text-anchor="middle">Unleash</text><text class="t2" x="1055" y="432" text-anchor="middle">feature flags (rollout);</text><text class="t2" x="1055" y="446" text-anchor="middle">own database</text>
+
+      <!-- data -->
+      <rect class="comp" x="480" y="526" width="230" height="64" rx="10"/><text class="t1" x="595" y="550" text-anchor="middle">PostgreSQL 18</text><text class="t2" x="595" y="566" text-anchor="middle">database "platform": forced row-level</text><text class="t2" x="595" y="580" text-anchor="middle">security per tenant; Keycloak's own db</text>
+      <rect class="comp" x="760" y="526" width="170" height="64" rx="10"/><text class="t1" x="845" y="550" text-anchor="middle">NATS JetStream</text><text class="t2" x="845" y="566" text-anchor="middle">chat events (outbox →</text><text class="t2" x="845" y="580" text-anchor="middle">stream, at least once)</text>
+      <rect class="comp" x="980" y="526" width="170" height="64" rx="10"/><text class="t1" x="1065" y="550" text-anchor="middle">Centrifugo</text><text class="t2" x="1065" y="566" text-anchor="middle">realtime push (ids only),</text><text class="t2" x="1065" y="580" text-anchor="middle">WebSocket via gateway</text>
+      <rect class="comp planned" x="230" y="526" width="200" height="64" rx="10"/><text class="t1" x="330" y="550" text-anchor="middle">SeaweedFS (S3)</text><text class="t2" x="330" y="566" text-anchor="middle">attachments; in the stack,</text><text class="t2" x="330" y="580" text-anchor="middle">not used by the API yet</text>
+      <rect class="comp" x="470" y="618" width="250" height="46" rx="10"/><text class="t1" x="595" y="638" text-anchor="middle">platform-db migrator (job)</text><text class="t2" x="595" y="654" text-anchor="middle">Flyway DDL and DML before each release</text>
+
+      <!-- observability -->
+      <rect class="comp" x="40" y="726" width="1160" height="50" rx="10"/><text class="t1" x="620" y="748" text-anchor="middle">Prometheus · Alertmanager · Grafana · Loki · Tempo · Alloy · exporters (Postgres, NATS, node)</text><text class="t2" x="620" y="766" text-anchor="middle">scrape metrics on private ports, collect container logs and OTLP traces from every service above</text>
+
+      <!-- arrows: clients to edge -->
+      <path class="arrow pub" d="M315 78 V140" marker-end="url(#ahp)"/>
+      <path class="arrow pub" d="M905 78 V140" marker-end="url(#ahp)"/>
+      <!-- edge to apps -->
+      <path class="arrow" d="M200 190 V248" marker-end="url(#ah)"/>
+      <path class="arrow" d="M370 190 V248" marker-end="url(#ah)"/>
+      <path class="arrow" d="M670 190 V248" marker-end="url(#ah)"/>
+      <path class="arrow pub" d="M970 190 V248" marker-end="url(#ahp)"/>
+      <!-- BFF to core, keycloak, valkey -->
+      <path class="arrow" d="M470 286 H540" marker-end="url(#ah)"/>
+      <path class="arrow" d="M395 324 L365 392" marker-end="url(#ah)"/>
+      <path class="arrow" d="M440 324 L535 392" marker-end="url(#ah)"/>
+      <!-- core to keycloak (JWKS), postgres, nats, flags -->
+      <path class="arrow" d="M600 324 L610 392" marker-end="url(#ah)"/>
+      <path class="arrow" d="M705 324 C712 420 700 470 690 526" marker-end="url(#ah)"/>
+      <path class="arrow async" d="M740 324 C760 420 820 470 845 526" marker-end="url(#aha)"/>
+      <path class="arrow async" d="M790 324 C900 400 1020 450 1050 526" marker-end="url(#aha)"/>
+      <path class="arrow" d="M800 300 C890 310 980 340 1020 392" marker-end="url(#ah)"/>
+      <!-- keycloak to postgres, migrator to postgres -->
+      <path class="arrow" d="M560 456 C560 480 555 500 555 526" marker-end="url(#ah)"/>
+      <path class="arrow" d="M595 618 V590" marker-end="url(#ah)"/>
+      <!-- public websocket to centrifugo along the right edge -->
+      <path class="arrow async pub" d="M1190 190 V558 H1150" marker-end="url(#aha)"/>
+      <text class="t2" x="1212" y="330" transform="rotate(90 1212 330)" text-anchor="middle">WebSocket (realtime)</text>
+
+      <!-- badges -->
+      <g class="badge-g">
+        <circle class="badge" cx="340" cy="110" r="0"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="card">
+    <h2>What each connection is</h2>
+    <table>
+      <thead><tr><th>From → to</th><th>What travels</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Agents → gateway → dashboard</td><td>HTTPS, the static single-page app</td><td>Same host as <code>/bff</code>, so one origin: no CORS, and the session cookie is first-party.</td></tr>
+        <tr><td>Agents → gateway → <b>BFF</b></td><td><code>/bff/login</code>, <code>/bff/session</code>, <code>/bff/logout</code>, <code>/bff/api/**</code></td><td>HttpOnly <code>SameSite=Strict</code> session cookie, plus a CSRF header on every write. The browser holds no token.</td></tr>
+        <tr><td>BFF → Keycloak</td><td>Password grant as the confidential client <code>platform-bff</code>; refresh; logout</td><td>Back channel on the private network. Keycloak locks an account after five wrong passwords.</td></tr>
+        <tr><td>BFF → Valkey</td><td>Session: tokens and the signed-in user</td><td>Any BFF instance can serve any request (no in-process state).</td></tr>
+        <tr><td>BFF → platform-core</td><td><code>/api/v1/**</code> with the bearer token added</td><td>Allow-list: only <code>/api/v1/</code>, fixed methods and headers; the browser's own <code>Authorization</code> is never forwarded.</td></tr>
+        <tr><td>platform-core → Keycloak</td><td>Signing keys (JWKS)</td><td>Checks signature, expiry, issuer, audience (<code>platform-core</code>) and token type on every call.</td></tr>
+        <tr><td>platform-core → PostgreSQL</td><td>SQL as the least-privilege role <code>platform_app</code></td><td>Every tenant table has forced row-level security keyed on <code>app.tenant_id</code>; the registry list uses a read-only platform-admin policy.</td></tr>
+        <tr><td>platform-core → NATS → Centrifugo</td><td>Outbox events (ids only), then realtime pushes</td><td>The database is the truth; a lost push is recovered by fetching over REST.</td></tr>
+        <tr><td>Customers → gateway → core / Centrifugo</td><td><code>/api/v1/chat/widget/**</code> and the WebSocket</td><td>No Keycloak token needed (optional for signed-in customers); rate limited per address; the origin must be one of the widget site's.</td></tr>
+        <tr><td>All services → observability</td><td>Metrics, logs, traces</td><td>Metrics ports are never routed through the gateway.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ SIGN-IN ============ -->
+<section id="v-in" role="tabpanel" aria-labelledby="t-in" hidden>
+  <div class="card">
+    <h2>Sign-in and sign-out (built and tested)</h2>
+    <p>The person only ever sees the dashboard's own sign-in form. Keycloak does the checking behind the BFF, and the browser ends up with one cookie it cannot read.</p>
+    <div class="seq"><svg id="seq-in" role="img" aria-label="Sign-in sequence diagram"></svg></div>
+  </div>
+  <div class="card">
+    <h2>Why this shape</h2>
+    <div class="grid2">
+      <div><b>No token in the browser.</b><p>Access and refresh tokens live in Valkey. A script injected into the page cannot steal what it cannot read.</p></div>
+      <div><b>CSRF and origin checks.</b><p>Every write needs the <code>XSRF-TOKEN</code> cookie's value in a header, and a browser's <code>Origin</code> must be the app's own.</p></div>
+      <div><b>A wrong password is only <code>invalid_grant</code>.</b><p>Any other refusal from Keycloak is reported as "sign-in not available", never as a wrong password.</p></div>
+      <div><b>New session id at every sign-in.</b><p>A session planted before sign-in is worthless afterwards.</p></div>
+    </div>
+    <div class="note-box"><b>Limit:</b> the password grant cannot do multi-factor, social sign-in or Keycloak "required actions" (for example a temporary password that must be changed). Such an account is told "Wrong e-mail or password". If these are needed, the BFF would switch to the authorization-code flow, which shows Keycloak's pages.</div>
+  </div>
+</section>
+
+<!-- ============ SIGN-UP ============ -->
+<section id="v-up" role="tabpanel" aria-labelledby="t-up" hidden>
+  <div class="card">
+    <h2>Sign-up and onboarding, as it works today</h2>
+    <p><b>There is no self-service sign-up.</b> Keycloak registration is off and the app creates no accounts. A person gets in through five steps; a platform administrator drives the first three.</p>
+    <div class="seq"><svg id="seq-up" role="img" aria-label="Account and tenant creation sequence diagram"></svg></div>
+  </div>
+  <div class="card">
+    <h2>Who can do what today</h2>
+    <table>
+      <thead><tr><th>Step</th><th>Who</th><th>Where</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Create the account (e-mail and a permanent password)</td><td>Platform administrator</td><td>Keycloak admin console or admin API (outside the app)</td><td><span class="pill built">built</span> no UI in the dashboard</td></tr>
+        <tr><td>First sign-in creates the platform user</td><td>The person</td><td>Dashboard form → BFF → core <code>/api/v1/me</code></td><td><span class="pill built">built</span></td></tr>
+        <tr><td>Create a tenant with its first owner</td><td>Platform administrator</td><td>Dashboard, Tenants → New tenant</td><td><span class="pill built">built</span></td></tr>
+        <tr><td>Add members and change roles</td><td>Tenant owner or admin</td><td>API <code>/api/v1/memberships</code></td><td><span class="pill planned">API only</span> no dashboard screen</td></tr>
+        <tr><td>Organizations and workspaces, then chat setup</td><td>Tenant and organization admins</td><td>API (Bruno collection)</td><td><span class="pill planned">API only</span></td></tr>
+        <tr><td>Self-service sign-up: register, verify e-mail, create a tenant on a plan</td><td>Anyone</td><td>—</td><td><span class="pill planned">not built</span></td></tr>
+      </tbody>
+    </table>
+    <div class="note-box"><b>If self-service sign-up is wanted:</b> it needs decisions first: Keycloak registration with e-mail verification and abuse controls (rate limits, bot checks); an onboarding endpoint in platform-core that creates the tenant, its first owner and a trial plan in one transaction; and a "register" form in the dashboard that calls the BFF. The BFF would need a <code>/bff/register</code> route that creates the Keycloak user through the admin API with a service account.</div>
+  </div>
+</section>
+
+<!-- ============ CUSTOMER ============ -->
+<section id="v-cust" role="tabpanel" aria-labelledby="t-cust" hidden>
+  <div class="card">
+    <h2>How a customer gets in: the chat widget (no account)</h2>
+    <p>Customers are never tenant members and never sign up. A visitor gets a short-lived chat session from the widget key of a site, anonymously or, for a signed-in customer, with their Keycloak token. The widget itself is planned; a browser simulator exercises these calls today.</p>
+    <div class="seq"><svg id="seq-cust" role="img" aria-label="Customer chat entry sequence diagram"></svg></div>
+  </div>
+</section>
+
+<!-- ============ PRODUCTION CHECKLIST ============ -->
+<section id="v-prod" role="tabpanel" aria-labelledby="t-prod" hidden>
+  <div class="card">
+    <h2>What production needs that development does not</h2>
+    <table>
+      <thead><tr><th>Area</th><th>Production setting</th><th>Today</th></tr></thead>
+      <tbody>
+        <tr><td>TLS</td><td>HTTPS at Traefik; <code>COOKIE_SECURE=true</code> on the BFF so the session cookie is only sent over HTTPS</td><td><span class="pill planned">dev: HTTP</span></td></tr>
+        <tr><td>Public hosts</td><td><code>app.&lt;domain&gt;</code> serves the dashboard and <code>/bff</code>. <code>api.&lt;domain&gt;</code> should expose <b>only</b> <code>/api/v1/chat/widget/**</code> and the Centrifugo WebSocket; staff routes are reached through the BFF</td><td><span class="pill planned">dev route exposes the whole API</span></td></tr>
+        <tr><td>Keycloak</td><td>Realm <code>platform</code> (not <code>platform-dev</code>), client <code>platform-bff</code> and its secret, no public route for the token endpoint or the admin console</td><td><span class="pill planned">stage realm lacks the client</span></td></tr>
+        <tr><td>Secrets</td><td>Client secrets, database and Valkey passwords from the environment or a secret store; never in git</td><td><span class="pill built">env files, git-ignored</span></td></tr>
+        <tr><td>CORS</td><td>Leave <code>WEB_ORIGINS</code> of platform-core blank (the BFF removes browser access to the API); chat staff origins only if a browser calls chat staff routes directly</td><td><span class="pill built">blank by default</span></td></tr>
+        <tr><td>Sessions</td><td>Valkey with a password, not shared with other apps; encrypt tokens at rest before sharing it</td><td><span class="pill planned">tokens stored unencrypted</span></td></tr>
+        <tr><td>Abuse limits</td><td>Gateway rate limit on <code>/bff/login</code> and chat bootstrap; Keycloak brute-force lock (5 failures)</td><td><span class="pill built">built</span></td></tr>
+        <tr><td>Database</td><td>PostgreSQL 18 with backups; the migrator job applies Flyway DDL/DML first; services connect as <code>platform_app</code>, never <code>postgres</code></td><td><span class="pill built">built</span> backup routine not defined</td></tr>
+        <tr><td>Scaling</td><td>Several BFF and core instances behind Traefik; no in-process state. Chat background loops are safe on every instance (row locks)</td><td><span class="pill planned">not load-tested multi-instance</span></td></tr>
+        <tr><td>Observability</td><td>Prometheus, Loki, Tempo, Alloy, Grafana; metrics ports never routed publicly; alerts to a real receiver</td><td><span class="pill built">stack built</span> <span class="pill planned">BFF has health only</span></td></tr>
+        <tr><td>Delivery</td><td>CI builds images; a deploy step to the server; dashboard as a static container</td><td><span class="pill planned">no deploy pipeline yet</span></td></tr>
+        <tr><td>Sign-in features</td><td>Multi-factor and social sign-in need the authorization-code flow; password reset needs a Keycloak e-mail setup</td><td><span class="pill planned">not available with the form login</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<footer>Drawn on 2026-12-15 from the repositories (<code>platform-core</code>, <code>platform-bff</code>, <code>platform-db</code>, <code>platform-infra</code>, <code>platform-agentweb</code>). It describes the intended production topology; check it against the real deployment before relying on it.</footer>
+
+<script>
+(function () {
+  // ---------- tabs and theme ----------
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  function show(id) {
+    tabs.forEach(function (t) {
+      var on = t.getAttribute('aria-controls') === id;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (history.replaceState) history.replaceState(null, '', '#' + id);
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.getAttribute('aria-controls')); }); });
+  var start = location.hash.replace('#', '');
+  if (start && document.getElementById(start) && /^v-/.test(start)) show(start);
+
+  var themeBtn = document.getElementById('theme');
+  function setTheme(dark) {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    themeBtn.textContent = dark ? 'Light theme' : 'Dark theme';
+  }
+  setTheme(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  themeBtn.addEventListener('click', function () { setTheme(document.documentElement.getAttribute('data-theme') !== 'dark'); });
+
+  // ---------- sequence diagram renderer ----------
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  // parts: [{id, name, sub, planned}]; steps: {t:'phase'|'msg'|'note', ...}
+  function sequence(svg, parts, steps) {
+    var gap = 190, left = 90, top = 20;
+    var width = left * 2 + gap * (parts.length - 1) + 150;
+    var x = {};
+    parts.forEach(function (p, i) { x[p.id] = left + i * gap; });
+    var y = top + 62, n = 0, items = [];
+    steps.forEach(function (s) {
+      if (s.t === 'phase') { y += 12; items.push({ s: s, y: y }); y += 34; }
+      else if (s.t === 'note') { var h = 14 + s.lines.length * 15; items.push({ s: s, y: y, h: h }); y += h + 14; }
+      else { var lines = (s.sub ? 1 : 0); items.push({ s: s, y: y + 20 + lines * 13, n: ++n }); y += 48 + lines * 13; }
+    });
+    var height = y + 20;
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    svg.setAttribute('width', width);
+    svg.style.minWidth = Math.min(width, 980) + 'px';
+    var defs = el('defs', {});
+    [['sa', 'var(--arrow)'], ['sp', 'var(--arrow-public)']].forEach(function (m) {
+      var mk = el('marker', { id: m[0] + svg.id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' });
+      mk.appendChild(el('path', { d: 'M0,0 L10,5 L0,10 z', fill: m[1] }));
+      defs.appendChild(mk);
+    });
+    svg.appendChild(defs);
+    // lifelines
+    parts.forEach(function (p) {
+      svg.appendChild(el('line', { class: 'life', x1: x[p.id], y1: top + 46, x2: x[p.id], y2: height - 8 }));
+    });
+    items.forEach(function (it) {
+      var s = it.s;
+      if (s.t === 'phase') {
+        svg.appendChild(el('rect', { class: 'phase', x: 8, y: it.y, width: width - 16, height: 26, rx: 6 }));
+        svg.appendChild(el('text', { class: 'phase-t', x: 20, y: it.y + 18 }, s.text));
+      } else if (s.t === 'note') {
+        var x1 = x[s.from] - 70, x2 = (s.to ? x[s.to] : x[s.from]) + 70;
+        svg.appendChild(el('rect', { class: 'nbox', x: x1, y: it.y, width: x2 - x1, height: it.h, rx: 6 }));
+        s.lines.forEach(function (l, i) { svg.appendChild(el('text', { class: 'ntxt', x: (x1 + x2) / 2, y: it.y + 18 + i * 15, 'text-anchor': 'middle' }, l)); });
+      } else {
+        var a = x[s.from], b = x[s.to], cls = 'msg' + (s.ret ? ' ret' : '') + (s.pub ? ' pub' : '');
+        var yy = it.y;
+        if (a === b) { // self message
+          svg.appendChild(el('path', { class: cls, d: 'M' + a + ' ' + (yy - 6) + ' h34 v18 h-34', 'marker-end': 'url(#' + (s.pub ? 'sp' : 'sa') + svg.id + ')' }));
+          svg.appendChild(el('text', { class: 'lbl', x: a + 42, y: yy + 4 }, s.text));
+        } else {
+          svg.appendChild(el('line', { class: cls, x1: a, y1: yy, x2: b + (b > a ? -2 : 2), y2: yy, 'marker-end': 'url(#' + (s.pub ? 'sp' : 'sa') + svg.id + ')' }));
+          // labels start at the left end of the arrow, after its number, so a short arrow never crowds its neighbour
+          var lx = Math.min(a, b) + 34, ly = yy - 6 - (s.sub ? 13 : 0);
+          svg.appendChild(el('text', { class: 'lbl', x: lx, y: ly }, s.text));
+          if (s.sub) svg.appendChild(el('text', { class: 'lbl2', x: lx, y: yy - 6 }, s.sub));
+          svg.appendChild(el('circle', { cx: Math.min(a, b) + 17, cy: ly - 4, r: 9, fill: 'var(--accent)' }));
+          svg.appendChild(el('text', { class: 'badge-t', x: Math.min(a, b) + 17, y: ly }, String(it.n)));
+        }
+      }
+    });
+    // participant boxes drawn last so they stay on top
+    parts.forEach(function (p) {
+      svg.appendChild(el('rect', { class: 'pbox' + (p.planned ? ' planned' : ''), x: x[p.id] - 70, y: top, width: 140, height: 44, rx: 9 }));
+      svg.appendChild(el('text', { class: 'part', x: x[p.id], y: top + 20 }, p.name));
+      svg.appendChild(el('text', { class: 'part2', x: x[p.id], y: top + 35 }, p.sub));
+    });
+  }
+
+  // ---------- sign-in ----------
+  var P = {
+    b: { id: 'b', name: 'Browser', sub: 'dashboard SPA' },
+    g: { id: 'g', name: 'Traefik', sub: 'gateway' },
+    f: { id: 'f', name: 'BFF', sub: 'platform-bff' },
+    k: { id: 'k', name: 'Keycloak', sub: 'realm platform' },
+    c: { id: 'c', name: 'platform-core', sub: 'API' },
+    d: { id: 'd', name: 'PostgreSQL', sub: 'RLS' },
+    v: { id: 'v', name: 'Valkey', sub: 'sessions' }
+  };
+  sequence(document.getElementById('seq-in'), [P.b, P.g, P.f, P.k, P.c, P.d, P.v], [
+    { t: 'phase', text: 'A. Opening the app' },
+    { t: 'msg', from: 'b', to: 'g', text: 'GET app.example.com', sub: 'HTTPS', pub: true },
+    { t: 'msg', from: 'g', to: 'b', text: 'the static single-page app', sub: 'nginx container behind the gateway', ret: true },
+    { t: 'msg', from: 'b', to: 'f', text: 'GET /bff/session (no cookie)', sub: 'via the gateway, same origin' },
+    { t: 'msg', from: 'f', to: 'b', text: '200 {"authenticated":false}', sub: 'Set-Cookie XSRF-TOKEN (readable by the page)', ret: true },
+    { t: 'phase', text: 'B. Signing in with the app\'s own form (the person never sees a Keycloak screen)' },
+    { t: 'msg', from: 'b', to: 'f', text: 'POST /bff/login {e-mail, password}', sub: 'X-XSRF-TOKEN + Origin; gateway rate limit 2/s, body ≤ 64 KiB', pub: true },
+    { t: 'note', from: 'f', lines: ['Checks the CSRF header and the Origin'] },
+    { t: 'msg', from: 'f', to: 'k', text: 'POST /token: grant=password', sub: 'client platform-bff + secret, private network' },
+    { t: 'note', from: 'k', lines: ['Checks the password; locks after', '5 wrong tries (brute force)'] },
+    { t: 'msg', from: 'k', to: 'f', text: 'access token (15 min) + refresh token', sub: 'wrong password: 400/401 invalid_grant → BFF answers 401', ret: true },
+    { t: 'msg', from: 'f', to: 'c', text: 'GET /api/v1/me (Bearer)', sub: 'who is this?' },
+    { t: 'msg', from: 'c', to: 'k', text: 'signing keys (JWKS, cached)', sub: 'signature, expiry, issuer, audience' },
+    { t: 'msg', from: 'c', to: 'd', text: 'find or create platform_user', sub: 'first sign-in provisions the user' },
+    { t: 'msg', from: 'c', to: 'f', text: '{userId, name, e-mail}', ret: true },
+    { t: 'msg', from: 'f', to: 'v', text: 'store session: tokens + user', sub: 'new session id, idle timeout 30 min' },
+    { t: 'msg', from: 'f', to: 'b', text: '200 {user, platformAdmin}', sub: 'Set-Cookie BFFSESSION: HttpOnly, Secure, SameSite=Strict, Path=/bff', ret: true, pub: true },
+    { t: 'phase', text: 'C. Using the app: no token ever reaches the browser' },
+    { t: 'msg', from: 'b', to: 'f', text: 'GET /bff/api/v1/tenants', sub: 'session cookie; writes add X-XSRF-TOKEN', pub: true },
+    { t: 'msg', from: 'f', to: 'v', text: 'load the session', sub: 'refresh via Keycloak first if the token is about to expire' },
+    { t: 'msg', from: 'f', to: 'c', text: 'GET /api/v1/tenants (Bearer)', sub: 'allow-listed path, methods and headers only' },
+    { t: 'msg', from: 'c', to: 'd', text: 'row-level-security query', sub: 'tenant or platform-admin context' },
+    { t: 'msg', from: 'c', to: 'b', text: 'JSON (through the BFF, Cache-Control: no-store)', sub: 'a 401 means the session ended: the app shows the form', ret: true },
+    { t: 'phase', text: 'D. Signing out' },
+    { t: 'msg', from: 'b', to: 'f', text: 'POST /bff/logout', sub: 'X-XSRF-TOKEN', pub: true },
+    { t: 'msg', from: 'f', to: 'k', text: 'end the Keycloak session (refresh token)' },
+    { t: 'msg', from: 'f', to: 'v', text: 'delete the session; 204 and the cookie is gone' }
+  ]);
+
+  // ---------- sign-up / onboarding ----------
+  var Q = {
+    a: { id: 'a', name: 'Platform admin', sub: 'browser' },
+    f: P.f,
+    k: P.k,
+    c: P.c,
+    d: P.d,
+    u: { id: 'u', name: 'New person', sub: 'browser' }
+  };
+  sequence(document.getElementById('seq-up'), [Q.a, Q.u, Q.f, Q.k, Q.c, Q.d], [
+    { t: 'phase', text: '1. The account (there is no self-registration: registrationAllowed = false)' },
+    { t: 'msg', from: 'a', to: 'k', text: 'create the user: e-mail + permanent password', sub: 'Keycloak admin console or admin API; outside the app' },
+    { t: 'note', from: 'a', to: 'k', lines: ['No required actions: a temporary password that must be changed cannot sign in through the BFF'] },
+    { t: 'phase', text: '2. First sign-in (see the Sign-in tab)' },
+    { t: 'msg', from: 'u', to: 'f', text: 'POST /bff/login', sub: 'the app\'s own form', pub: true },
+    { t: 'msg', from: 'f', to: 'c', text: 'GET /api/v1/me (Bearer)', sub: 'token from Keycloak' },
+    { t: 'msg', from: 'c', to: 'd', text: 'create platform_user + external identity', sub: 'the person now exists in the platform' },
+    { t: 'phase', text: '3. A tenant and its first owner (platform administrator, Tenants → New tenant)' },
+    { t: 'msg', from: 'a', to: 'f', text: 'GET /bff/api/v1/platform/users?q=…', sub: 'find the owner by the start of the e-mail (must have signed in once)', pub: true },
+    { t: 'msg', from: 'a', to: 'f', text: 'POST /bff/api/v1/tenants', sub: 'Idempotency-Key + {tenantKey, name, ownerUserId}', pub: true },
+    { t: 'msg', from: 'f', to: 'c', text: 'POST /api/v1/tenants (Bearer)', sub: 'realm role platform-admin required' },
+    { t: 'msg', from: 'c', to: 'd', text: 'one transaction', sub: 'tenant, settings, owner membership, audit entry, outbox event; ACTIVE' },
+    { t: 'msg', from: 'c', to: 'a', text: '201 tenant (the same key and body again returns the same tenant)', ret: true },
+    { t: 'phase', text: '4. Members (API today; no dashboard screen yet)' },
+    { t: 'msg', from: 'c', to: 'd', text: 'POST /api/v1/memberships {userId, role}', sub: 'tenant owner or admin; checks role, permission and entitlement' },
+    { t: 'phase', text: '5. The next sign-in' },
+    { t: 'msg', from: 'u', to: 'f', text: 'GET /bff/api/v1/me/tenants', sub: 'lists the tenants the person belongs to', pub: true },
+    { t: 'note', from: 'u', to: 'f', lines: ['Tenant calls then carry X-Tenant-ID;', 'membership and permission are', 'checked on every call'] }
+  ]);
+
+  // ---------- customer chat entry ----------
+  var C = {
+    v: { id: 'v', name: 'Visitor', sub: 'customer\'s website' },
+    g: P.g,
+    c: P.c,
+    d: P.d,
+    n: { id: 'n', name: 'NATS', sub: 'JetStream' },
+    z: { id: 'z', name: 'Centrifugo', sub: 'realtime' },
+    a: { id: 'a', name: 'Agent', sub: 'dashboard' }
+  };
+  sequence(document.getElementById('seq-cust'), [C.v, C.g, C.c, C.d, C.n, C.z, C.a], [
+    { t: 'phase', text: 'A. A session without an account' },
+    { t: 'msg', from: 'v', to: 'g', text: 'POST /api/v1/chat/widget/bootstrap {widgetKey, name}', sub: 'Origin = the customer\'s site; gateway rate limit 5/s', pub: true },
+    { t: 'msg', from: 'g', to: 'c', text: 'forwarded (public chat route only)' },
+    { t: 'msg', from: 'c', to: 'd', text: 'check the widget site and its allowed origins', sub: 'create a contact and a session (24 h)' },
+    { t: 'msg', from: 'c', to: 'v', text: '201 session token (X-Chat-Session)', sub: 'a signed-in customer may add a Keycloak token; never a tenant member', ret: true, pub: true },
+    { t: 'phase', text: 'B. First message' },
+    { t: 'msg', from: 'v', to: 'c', text: 'create conversation + first message', sub: 'client message id makes it safe to repeat', pub: true },
+    { t: 'msg', from: 'c', to: 'd', text: 'save message, queue the conversation, write outbox', sub: 'one transaction; no network call inside it' },
+    { t: 'phase', text: 'C. Reaching an agent' },
+    { t: 'msg', from: 'c', to: 'n', text: 'outbox relay publishes the event (ids only)', sub: 'at least once' },
+    { t: 'msg', from: 'n', to: 'c', text: 'consumer maps the event to channels' },
+    { t: 'msg', from: 'c', to: 'z', text: 'push to the agent\'s channel', sub: 'HTTP API of Centrifugo' },
+    { t: 'msg', from: 'z', to: 'a', text: 'realtime notification (ids only)', sub: 'WebSocket via the gateway', ret: true },
+    { t: 'msg', from: 'a', to: 'c', text: 'fetch the conversation and accept the offer over REST', sub: 'offers last 30 s; capacity 3 per agent' }
+  ]);
+})();
+</script>
+</body>
+</html>

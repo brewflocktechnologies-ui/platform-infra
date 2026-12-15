@@ -1,0 +1,43 @@
+# Traefik routes for platform-bff (BE/platform-bff) running on the host (mvn spring-boot:run). It shares the host
+# name of the dashboard, so the browser sees one origin and needs no CORS: /bff goes to the BFF, the rest to the
+# dashboard (platform-agentweb.yml). When the BFF runs as a container, its compose labels define routers with a
+# higher priority on the same paths, so the container wins while it is up.
+http:
+  routers:
+    platform-bff-host:
+      rule: Host(`agentweb.platform.localhost`) && PathPrefix(`/bff`)
+      entryPoints:
+        - web
+      service: platform-bff-host
+      priority: 2
+      middlewares:
+        - bff-body-limit
+    # Signing in: limited per source address (429), on top of Keycloak's lock after repeated wrong passwords
+    platform-bff-host-login:
+      rule: Host(`agentweb.platform.localhost`) && Path(`/bff/login`)
+      entryPoints:
+        - web
+      service: platform-bff-host
+      priority: 3
+      middlewares:
+        - bff-login-rate
+        - bff-body-limit
+  middlewares:
+    bff-login-rate:
+      rateLimit:
+        average: 2
+        burst: 10
+    # No JSON of the API is larger. Keep in step with platform-bff's compose labels
+    bff-body-limit:
+      buffering:
+        maxRequestBodyBytes: 65536
+  services:
+    platform-bff-host:
+      loadBalancer:
+        servers:
+          # Must match PORT in platform-bff's .env
+          - url: http://host.docker.internal:8082
+        healthCheck:
+          path: /actuator/health/readiness
+          interval: 10s
+          timeout: 3s

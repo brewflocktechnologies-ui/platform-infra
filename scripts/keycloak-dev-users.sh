@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The local realm is imported only when it does not exist yet. This adds what was added to the realm file later
 # to an existing one: the platform-admin role, the local administrator
-# and the chat test users. Safe to repeat. Local only.
+# the chat test users, the platform-bff client and brute-force detection. Safe to repeat. Local only.
 source "$(dirname "$0")/lib.sh"
 
 # Passwords are read from the container's own environment: none is typed or printed here
@@ -28,6 +28,25 @@ docker exec platform-keycloak bash -c '
           -s firstName="$name" -s lastName=Test -s enabled=true -s emailVerified=true --config $cfg >/dev/null
       $kc set-password -r platform-dev --username "$user" --new-password "$KEYCLOAK_TEST_USER_PASSWORD" --config $cfg
   done
+  # Sign-in with the web apps own form goes through platform-bff, a confidential client that holds the
+  # tokens. The browser-side public client used earlier is gone: nothing signs in from a browser to Keycloak.
+  old=$($kc get clients -r platform-dev -q clientId=platform-agentweb --config $cfg --fields id --format csv --noquotes | head -1)
+  [ -z "$old" ] || $kc delete clients/$old -r platform-dev --config $cfg
+  id=$($kc get clients -r platform-dev -q clientId=platform-bff --config $cfg --fields id --format csv --noquotes | head -1)
+  if [ -z "$id" ]; then
+      id=$($kc create clients -r platform-dev -i --config $cfg -s clientId=platform-bff -s enabled=true \
+          -s publicClient=false -s standardFlowEnabled=false -s directAccessGrantsEnabled=true \
+          -s serviceAccountsEnabled=false -s "secret=$PLATFORM_BFF_CLIENT_SECRET")
+      $kc create clients/$id/protocol-mappers/models -r platform-dev --config $cfg -s name=audience-platform-core \
+          -s protocol=openid-connect -s protocolMapper=oidc-audience-mapper \
+          -s "config.\"included.client.audience\"=platform-core" -s "config.\"access.token.claim\"=true"
+  else
+      # Keep the secret equal to the one in the stack settings
+      $kc update clients/$id -r platform-dev --config $cfg -s "secret=$PLATFORM_BFF_CLIENT_SECRET"
+  fi
+  # Five wrong passwords lock an account for a growing wait (Keycloak brute-force detection)
+  $kc update realms/platform-dev --config $cfg -s bruteForceProtected=true -s failureFactor=5 \
+      -s maxFailureWaitSeconds=900 -s waitIncrementSeconds=60
   rm -f $cfg
 '
-echo "Ready: admin@example.test, agent01..agent10@example.test, customer01@example.test (same password as the test user)"
+echo "Ready: admin@example.test, agent01..agent10@example.test, customer01@example.test (same password as the test user); client platform-bff"

@@ -1,0 +1,16 @@
+# Traefik route for the dashboard (FE/DASHBOARD/platform-agentweb) served by its dev server on the host
+# (pnpm dev, port 5173). Local only: a deployed dashboard is a container with its own labels.
+http:
+  routers:
+    platform-agentweb-host:
+      rule: Host(`agentweb.platform.localhost`)
+      entryPoints:
+        - web
+      service: platform-agentweb-host
+      priority: 1
+  services:
+    platform-agentweb-host:
+      loadBalancer:
+        servers:
+          # Must match the dashboard's dev server port (vite.config.ts or the default 5173)
+          - url: http://host.docker.internal:5173
