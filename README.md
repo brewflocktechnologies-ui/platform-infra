@@ -90,6 +90,12 @@ again after updating it.
 - Tokens: `node tests/chat-setup.mjs token agent01` prints one (valid 15 minutes); `token admin` is the
   supervisor, `token customer01` a signed-in customer.
 
+- The real widget: <http://chat-sim.platform.localhost/embed.html?key=KEY> loads it from
+  <http://widget.platform.localhost> (service `widget-host`, same profile) the way a customer site would. Build
+  it first: `pnpm tokens` in the MVPDS clone (`FE/CHATWIDGET/MVPDS`, for the design-system tokens), then
+  `pnpm build` in `FE/CHATWIDGET/platform-widget`; the host mounts both build outputs. The widget site must allow
+  `http://chat-sim.platform.localhost`. See that repository's README.
+
 Load test (50 visitors, 10 agents, its own tenant): `node tests/chat-load/chat-load.mjs`.
 
 ## Everyday commands
@@ -121,7 +127,8 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | http://api.platform.localhost | platform-core API |
 | ws://api.platform.localhost/connection/websocket | Centrifugo (realtime) |
 | http://traefik.platform.localhost | Gateway dashboard |
-| http://chat-sim.platform.localhost/customer.html and `/agent.html` | Chat test pages (`--profile chat-sim`) |
+| http://chat-sim.platform.localhost/customer.html, `/agent.html` and `/embed.html` | Chat test pages (`--profile chat-sim`) |
+| http://widget.platform.localhost | The built chat widget and its tokens (`--profile chat-sim`) |
 | 127.0.0.1:5432 | Postgres, database `platform`, superuser `postgres` |
 | 127.0.0.1:4222, 127.0.0.1:8000 | NATS (`NATS_USER`, `NATS_PASSWORD` in `.env`); Centrifugo server API |
 | http://localhost:9001, http://localhost:8585 | SonarQube (`--profile quality`); Microcks (`--profile contract`) |

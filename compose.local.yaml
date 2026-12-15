@@ -57,6 +57,26 @@ services:
       - traefik.http.routers.chat-sim.entrypoints=web
       - traefik.http.services.chat-sim.loadbalancer.server.port=80
 
+  # The chat widget build (platform-widget: dist/embed, and the design-system tokens built in the MVPDS clone beside
+  # it) on an origin of its own, as a CDN would serve it. Local only.  docker compose --profile chat-sim up -d
+  widget-host:
+    image: nginx:1.30.9-alpine
+    container_name: platform-widget-host
+    profiles: ["chat-sim"]
+    mem_limit: 64m
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./widget/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../FE/CHATWIDGET/platform-widget/dist/embed:/srv/embed:ro
+      - ../../FE/CHATWIDGET/MVPDS/packages/tokens/dist/ds:/srv/ds:ro
+    networks:
+      - platform-local
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.widget-host.rule=Host(`widget.platform.localhost`)
+      - traefik.http.routers.widget-host.entrypoints=web
+      - traefik.http.services.widget-host.loadbalancer.server.port=80
+
   valkey:
     ports:
       - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
