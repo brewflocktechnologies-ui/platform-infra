@@ -67,6 +67,7 @@ function Get-Shared($infraKey, $coreKey) {
 $appPassword = Get-Shared 'PLATFORM_APP_PASSWORD' 'DB_PASSWORD'
 $apiKey = Get-Shared 'CENTRIFUGO_API_KEY' 'CENTRIFUGO_API_KEY'
 $tokenSecret = Get-Shared 'CENTRIFUGO_TOKEN_SECRET' 'CENTRIFUGO_TOKEN_SECRET'
+$natsPassword = Get-Shared 'NATS_PASSWORD' 'NATS_PASSWORD'
 
 Update-EnvFile $infraEnv (Join-Path $root 'env\local.env.example') @{
     PLATFORM_APP_PASSWORD = $appPassword
@@ -86,6 +87,7 @@ Update-EnvFile $infraEnv (Join-Path $root 'env\local.env.example') @{
     S3_SECRET_KEY = New-Secret
     CENTRIFUGO_API_KEY = $apiKey
     CENTRIFUGO_TOKEN_SECRET = $tokenSecret
+    NATS_PASSWORD = $natsPassword
 }
 
 if (Test-Path (Join-Path $coreDir '.env.example')) {
@@ -95,6 +97,13 @@ if (Test-Path (Join-Path $coreDir '.env.example')) {
         UNLEASH_API_TOKEN = "default:development.$(Read-EnvValue $infraEnv 'UNLEASH_BACKEND_SECRET')"
         CENTRIFUGO_API_KEY = $apiKey
         CENTRIFUGO_TOKEN_SECRET = $tokenSecret
+        NATS_USER = Read-EnvValue $infraEnv 'NATS_USER'
+        NATS_PASSWORD = $natsPassword
+        # Where an app on this machine finds the stack; platform-core's compose files set the in-Docker addresses
+        NATS_URL = 'nats://localhost:4222'
+        CENTRIFUGO_API_URL = 'http://localhost:8000'
+        CENTRIFUGO_PUBLIC_URL = 'ws://api.platform.localhost/connection/websocket'
+        CHAT_STAFF_ORIGINS = 'http://chat-sim.platform.localhost'
     }
 }
 

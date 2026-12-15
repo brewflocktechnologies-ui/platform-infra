@@ -105,7 +105,16 @@ services:
     container_name: platform-nats
     mem_limit: ${NATS_MEM_LIMIT:-512m}
     restart: unless-stopped
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    # One user for every client. The monitoring port 8222 stays open inside Docker: health check and exporter.
+    command:
+      - sh
+      - -c
+      - |
+        [ -n "$$NATS_PASSWORD" ] || { echo "NATS_PASSWORD is empty: run scripts/bootstrap" >&2; exit 1; }
+        exec nats-server -js -sd /data -m 8222 --user "$$NATS_USER" --pass "$$NATS_PASSWORD"
+    environment:
+      NATS_USER: ${NATS_USER:-platform}
+      NATS_PASSWORD: ${NATS_PASSWORD:-}
     volumes:
       - nats_data:/data
     networks:
@@ -125,6 +134,9 @@ services:
     command: ["centrifugo", "-c", "/centrifugo/config.json"]
     environment:
       CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?Set CENTRIFUGO_API_KEY in .env}
+      # config.json allows every origin: widgets run on customers' own sites, registered per tenant in the
+      # database, so no static list can name them. A connection needs a token platform-core signed (no cookie is
+      # used), and platform-core checks the origin before it issues one
       CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:?Set CENTRIFUGO_TOKEN_SECRET in .env}
     volumes:
       - ./centrifugo/config.json:/centrifugo/config.json:ro
@@ -251,6 +263,8 @@ services:
       DATABASE_PASSWORD: ${UNLEASH_DB_PASSWORD:-}
       DATABASE_SSL: "false"
       INIT_BACKEND_API_TOKENS: "default:${UNLEASH_ENVIRONMENT:-development}.${UNLEASH_BACKEND_SECRET:-}"
+      # Unleash uses the password only when the username is set too; otherwise it creates admin / unleash4all
+      UNLEASH_DEFAULT_ADMIN_USERNAME: admin
       UNLEASH_DEFAULT_ADMIN_PASSWORD: ${UNLEASH_ADMIN_PASSWORD:-}
       SEND_TELEMETRY: "false"
       CHECK_VERSION: "false"

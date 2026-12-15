@@ -62,7 +62,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "traefik_service_server_up{service=\"platform-core-host@file\"}"
+     "expr": "max(traefik_service_server_up{service=~\"platform-core.*\"})"
     }
    ]
   },
