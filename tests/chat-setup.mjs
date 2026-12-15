@@ -3,8 +3,13 @@
 // scripts/keycloak-dev-users.sh and a running platform-core. Node only, no packages.
 //   node tests/chat-setup.mjs [tenant-key]     writes tests/chat-setup.local.json
 //   node tests/chat-setup.mjs token agent01    prints an access token to paste into a simulator page
+import dns from 'node:dns';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// Node on Windows does not resolve *.localhost names; the gateway listens on 127.0.0.1
+const lookup = dns.lookup;
+dns.lookup = (host, options, callback) => lookup(host.endsWith('.localhost') ? '127.0.0.1' : host, options, callback);
 
 const env = Object.fromEntries(readFileSync(fileURLToPath(new URL('../.env', import.meta.url)), 'utf8').split(/\r?\n/)
   .filter(l => /^[A-Z0-9_]+=/.test(l)).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
