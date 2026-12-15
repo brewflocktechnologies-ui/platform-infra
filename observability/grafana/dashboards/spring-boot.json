@@ -62,7 +62,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "up{job=\"platform-core\"}"
+     "expr": "max(up{job=\"platform-core\"})"
     }
    ]
   },

@@ -36,9 +36,9 @@ An existing `.env` also needs `:compose.observability.yaml:compose.observability
 
 platform-core sends nothing by default. On this machine, set these in its `.env` (see its `.env.example`): `METRICS_PORT`,
 `METRICS_ADDRESS`, `TRACING_EXPORT_ENABLED=true`, `OTLP_TRACES_ENDPOINT`, `TRACING_SAMPLE_RATE`, `LOG_FILE`. Its
-metrics are read from port 9081 (`observability/targets/local`), its log from `BE/platform-core/logs`. While it
-is not running, `TargetDown` and `ApiUnavailable` fire. As a container it logs to stdout and sends traces to
-Alloy, but its metrics are **not scraped** by this local setup.
+metrics are read from port 9081 (`observability/targets/local`), on the host or as a container, and its log from
+`BE/platform-core/logs`; as a container it logs to stdout and sends traces to Alloy. `TargetDown` and `ApiUnavailable`
+fire only when neither is up.
 
 Not collected: per-container CPU and memory, per-query database timings, browser telemetry. There is no Valkey
 or Redis in the platform.
