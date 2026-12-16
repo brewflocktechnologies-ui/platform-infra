@@ -2,7 +2,7 @@
 # Checks whatever is running; optional parts that are off are skipped. Exit code 0 = every check passed.
 # Writes only test keys and objects.
 #   scripts/verify-local.sh                checks
-#   scripts/verify-local.sh --persistence  also restarts cache, identity and storage and checks data survived
+#   scripts/verify-local.sh --persistence  also recreates database, messaging, realtime, cache, identity and storage and checks data
 source "$(dirname "$0")/lib.sh"
 failed=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1 (expected $3, got $2)"; failed=1; fi; }
@@ -80,13 +80,20 @@ if [ "${1:-}" = "--persistence" ]; then
     echo "== persistence across restarts"
     s3port="$(val S3_PORT)"; s3url="http://127.0.0.1:${s3port:-8333}/$(val S3_BUCKET)/verify/persist.txt"
     s3() { curl -s --aws-sigv4 aws:amz:us-east-1:s3 --user "$(val S3_ACCESS_KEY):$(val S3_SECRET_KEY)" -H 'x-amz-content-sha256: UNSIGNED-PAYLOAD' "$@"; }
-    recreate=(postgres)
+    recreate=(postgres nats centrifugo)
+    # NATS keeps its streams in a volume; Centrifugo keeps nothing and only has to come back
+    jsz() { docker exec platform-nats wget -qO- http://127.0.0.1:8222/jsz | tr -d ' \n' | sed -n 's/.*[,{]"'"$1"'":\([0-9]*\).*/\1/p'; }
+    streams="$(jsz streams)"; messages="$(jsz messages)"
     [ $cache = yes ] && { recreate+=(valkey); vk set verify:persist kept >/dev/null; }
     [ $storage = yes ] && { recreate+=(seaweedfs); s3 -X PUT --data-binary kept "$s3url" >/dev/null; }
     [ $identity = yes ] && recreate+=(keycloak)
     [ $flags = yes ] && recreate+=(unleash)
     # New containers, so only what is in a named volume or the database can survive
     phase1 up -d --wait --force-recreate --no-deps "${recreate[@]}" >/dev/null
+    check "NATS had a stream to keep" "$([ "${streams:-0}" -ge 1 ] && echo yes || echo no)" yes
+    check "NATS kept its streams" "$(jsz streams)" "$streams"
+    check "NATS kept its messages" "$([ "$(jsz messages)" -ge "$messages" ] && echo yes || echo no)" yes
+    check "Centrifugo is back" "$(docker inspect -f '{{.State.Health.Status}}' platform-centrifugo)" healthy
     check "application database is back" "$(pg platform_app "$(val PLATFORM_APP_PASSWORD)" platform 'select 1')" 1
     if [ $identity = yes ]; then
         if out="$(node tests/identity.mjs verify 2>&1)"; then echo "PASS  sign-in works after the restart"; else echo "FAIL  identity after restart"; echo "$out"; failed=1; fi
