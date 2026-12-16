@@ -97,6 +97,7 @@ again after updating it.
   `http://chat-sim.platform.localhost`. See that repository's README.
 
 Load test (50 visitors, 10 agents, its own tenant): `node tests/chat-load/chat-load.mjs`.
+With k6, including reconnects and pass/fail thresholds: `node tests/k6/run.mjs`. Realtime operations: [runbook](docs/runbooks/realtime.md).
 
 ## Everyday commands
 
