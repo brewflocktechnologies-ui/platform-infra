@@ -86,6 +86,9 @@ export async function setup(tenantKey) {
   const site = existing
     ? await must('PATCH', `${chat}/widget-sites/${existing.id}`, { ...as, body: { ...wanted, enabled: true } })
     : await must('POST', `${chat}/widget-sites`, { ...as, body: { ...wanted, inboxId: inboxIds.support, name: 'simulator' } });
+  // Saved look and feel (PRODUCTOPS-40). A platform-core without the endpoint answers 404: not fatal
+  const saved = await call('PUT', `${chat}/widget-sites/${site.id}/config`, { ...as, body: { attributes: { 'data-brand': 'Acme Support' } } });
+  if (saved.status >= 300 && saved.status !== 404) throw new Error(`saving the widget settings: ${saved.status}`);
   for (const id of Object.values(agentUserIds)) {
     await must('PUT', `${chat}/agents/${id}`, { ...as, body: { maxConcurrent: 3 } });
     for (const inboxId of Object.values(inboxIds)) {
