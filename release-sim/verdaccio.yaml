@@ -1,0 +1,20 @@
+# Local stand-in for GitHub Packages (profile release-sim). Like GitHub Packages: reading the organisation's
+# scope needs a token, a published version cannot be published again or removed, and the scope never falls
+# through to npmjs. Everything else is proxied from npmjs. Never on a server.
+storage: /verdaccio/storage/data
+auth:
+  htpasswd:
+    file: /verdaccio/storage/htpasswd
+    # Anyone on this machine may register (scripts/verify-registry.sh does): the port is bound to loopback only
+uplinks:
+  npmjs:
+    url: https://registry.npmjs.org/
+packages:
+  '@brewflocktechnologies-ui/*':
+    access: $authenticated
+    publish: $authenticated
+    unpublish: nobody
+  '**':
+    access: $all
+    proxy: npmjs
+log: { type: stdout, format: pretty, level: warn }

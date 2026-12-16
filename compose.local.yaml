@@ -77,6 +77,68 @@ services:
       - traefik.http.routers.widget-host.entrypoints=web
       - traefik.http.services.widget-host.loadbalancer.server.port=80
 
+  # Rehearsing a release before any server exists (README, "Rehearsing a release locally").
+  #   docker compose --profile storage --profile release-sim up -d
+  # A stand-in for GitHub Packages: http://localhost:4873
+  verdaccio:
+    image: verdaccio/verdaccio:7.2.0
+    container_name: platform-verdaccio
+    profiles: ["release-sim"]
+    mem_limit: 256m
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./release-sim/verdaccio.yaml:/verdaccio/conf/config.yaml:ro
+      - verdaccio_data:/verdaccio/storage
+    # A loopback port, not a gateway host name: Node on Windows does not resolve *.localhost names, so npm and
+    # pnpm could not reach npm.platform.localhost
+    ports:
+      - "127.0.0.1:${VERDACCIO_PORT:-4873}:4873"
+    networks:
+      - platform-local
+
+  # One-off: the bucket the stand-in CDN serves, readable without keys as an R2 bucket is through its domain
+  cdn-init:
+    image: curlimages/curl:8.24.0
+    profiles: ["release-sim"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        s3() { curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 --user "$$KEY:$$SECRET" "$$@"; }
+        code=$$(s3 -X PUT "http://seaweedfs:8333/widget-local")
+        case "$$code" in 200|409) ;; *) echo "could not create bucket: HTTP $$code" >&2; exit 1 ;; esac
+        code=$$(s3 -X PUT "http://seaweedfs:8333/widget-local?policy" -H 'Content-Type: application/json' -d "$$POLICY")
+        case "$$code" in 200|204) echo "bucket widget-local ready" ;; *) echo "could not set the read policy: HTTP $$code" >&2; exit 1 ;; esac
+    environment:
+      KEY: ${S3_ACCESS_KEY:-}
+      SECRET: ${S3_SECRET_KEY:-}
+      POLICY: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::widget-local/*"]}]}'
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    networks:
+      - platform-local
+
+  # A stand-in for the R2 custom domain and its Cloudflare rules: http://cdn.platform.localhost
+  cdn-sim:
+    image: nginx:1.30.9-alpine
+    container_name: platform-cdn-sim
+    profiles: ["release-sim"]
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./release-sim/cdn.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./release-sim/cdn-proxy.conf:/etc/nginx/cdn-proxy.conf:ro
+    depends_on:
+      cdn-init:
+        condition: service_completed_successfully
+    networks:
+      - platform-local
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.cdn-sim.rule=Host(`cdn.platform.localhost`)
+      - traefik.http.routers.cdn-sim.entrypoints=web
+      - traefik.http.services.cdn-sim.loadbalancer.server.port=80
+
   valkey:
     ports:
       - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
@@ -111,3 +173,7 @@ services:
   seaweedfs:
     ports:
       - "127.0.0.1:${S3_PORT:-8333}:8333"
+
+volumes:
+  verdaccio_data:
+    name: platform-local_verdaccio_data
