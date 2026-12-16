@@ -92,7 +92,7 @@ again after updating it.
 
 - The real widget: <http://chat-sim.platform.localhost/embed.html?key=KEY> loads it from
   <http://widget.platform.localhost> (service `widget-host`, same profile) the way a customer site would. Build
-  it first: `pnpm tokens` in the MVPDS clone (`FE/CHATWIDGET/MVPDS`, for the design-system tokens), then
+  it first: `pnpm build` in `FE/CHATWIDGET/platform-tenanthemes` (the design-system files), then
   `pnpm build` in `FE/CHATWIDGET/platform-widget`; the host mounts both build outputs. The widget site must allow
   `http://chat-sim.platform.localhost`. See that repository's README.
 
