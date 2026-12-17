@@ -1,11 +1,24 @@
 # A single server (the test VPS). Publishes only 80 and 443, serves TLS, and gives Traefik a read-only view of
 # Docker instead of the socket. Use with env/stage.env.example:  COMPOSE_FILE=compose.yaml:compose.stage.yaml
 # Not yet run against a real server.
+#
+# Migrations and roles are not part of "up" here (profile db): an ordinary start must neither migrate nor reset
+# role passwords. On the first start and at each release with a migration:
+#   docker compose run --rm db-roles      (runs db-migrate first, then roles.sql and vendor-databases.sql)
+# Keycloak and Unleash restart until their databases exist.
 services:
+  postgres:
+    security_opt: ["no-new-privileges:true"]
+    # As compose.yaml, plus log_parameter_max_length=0: a slow statement is logged without its values (chat text,
+    # e-mail addresses)
+    command: ["postgres", "-c", "track_io_timing=on", "-c", "log_min_duration_statement=500", "-c", "log_parameter_max_length=0"]
+
   db-migrate:
+    profiles: ["db"]
     image: ${MIGRATOR_IMAGE:?Set MIGRATOR_IMAGE to the image built from platform-db}
 
   db-roles:
+    profiles: ["db"]
     volumes:
       # platform-db's deploy/ops/bootstrap, copied to the server
       - ${PLATFORM_DB_BOOTSTRAP_DIR:?Set PLATFORM_DB_BOOTSTRAP_DIR}:/bootstrap:ro
@@ -13,6 +26,8 @@ services:
   traefik-socket-proxy:
     image: tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
+    mem_limit: ${SOCKET_PROXY_MEM_LIMIT:-64m}
+    security_opt: ["no-new-privileges:true"]
     environment:
       CONTAINERS: "1"
       NETWORKS: "1"
@@ -23,14 +38,16 @@ services:
       - traefik-docker
 
   traefik:
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       - traefik-socket-proxy
     ports:
       - "80:80"
       - "443:443"
-    # No socket, no configuration file and no dashboard route here: flags only
+    # No socket and no dashboard route here. One read-only file: TLS options and the headers every HTTPS answer gets
     volumes: !override
       - traefik_acme:/acme
+      - ./traefik/stage:/etc/traefik/dynamic:ro
     command:
       - --ping=true
       - --log.level=INFO
@@ -39,45 +56,56 @@ services:
       - --providers.docker.endpoint=tcp://traefik-socket-proxy:2375
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=platform-local
+      - --providers.file.directory=/etc/traefik/dynamic
       - --entrypoints.web.address=:80
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
+      # Every router on 443, in every repository, gets these headers without naming the middleware
+      - --entrypoints.websecure.http.middlewares=security-headers@file
       - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?Set ACME_EMAIL}
       - --certificatesresolvers.le.acme.storage=/acme/acme.json
       - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
-      # Staging certificates until it works; then set the production directory URL
-      - --certificatesresolvers.le.acme.caserver=${ACME_CA_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
+      # No default: a server that silently used the staging directory would serve certificates no browser trusts.
+      # Staging is https://acme-staging-v02.api.letsencrypt.org/directory, for a first trial only
+      - --certificatesresolvers.le.acme.caserver=${ACME_CA_SERVER:?Set ACME_CA_SERVER, normally https://acme-v02.api.letsencrypt.org/directory}
     networks:
       - platform-local
       - traefik-docker
 
+  nats:
+    security_opt: ["no-new-privileges:true"]
+
   centrifugo:
+    security_opt: ["no-new-privileges:true"]
     labels:
       - traefik.http.routers.centrifugo.entrypoints=websecure
       - traefik.http.routers.centrifugo.tls.certresolver=le
 
-  # Public: the application realms and their pages only. The master realm and the admin console are reached
-  # through an SSH tunnel to 127.0.0.1:8180 on the server.
+  # Not reachable from the internet: no browser calls Keycloak. platform-bff signs people in and platform-core
+  # reads the signing keys, both over the Docker network. KEYCLOAK_URL is only the issuer written into tokens.
+  # The admin console is reached through an SSH tunnel to 127.0.0.1:8180 on the server.
   keycloak:
-    # The realm "platform": the API client and the platform-admin role, no users. Imported once, when it does not exist
+    # The realm "platform": the clients and the platform-admin role, no users. Imported once, when it does not
+    # exist: a later change to the file does not reach a server that has already started
     command: ["start", "--import-realm"]
+    depends_on: !reset {}
     volumes:
       - ./keycloak/realm-platform.json:/opt/keycloak/data/import/realm-platform.json:ro
     environment:
       API_HOST: ${API_HOST:?Set API_HOST}
       PLATFORM_CORE_CLIENT_SECRET: ${PLATFORM_CORE_CLIENT_SECRET:?Set PLATFORM_CORE_CLIENT_SECRET}
+      PLATFORM_BFF_CLIENT_SECRET: ${PLATFORM_BFF_CLIENT_SECRET:?Set PLATFORM_BFF_CLIENT_SECRET}
       KC_HOSTNAME: ${KEYCLOAK_URL:?Set KEYCLOAK_URL, for example https://auth.example.com}
       KC_HOSTNAME_ADMIN: http://localhost:8180
     ports:
       - "127.0.0.1:8180:8080"
     labels:
-      - traefik.http.routers.keycloak.rule=Host(`${AUTH_HOST:?Set AUTH_HOST}`) && (PathPrefix(`/realms/`) || PathPrefix(`/resources/`)) && !PathPrefix(`/realms/master`)
-      - traefik.http.routers.keycloak.entrypoints=websecure
-      - traefik.http.routers.keycloak.tls.certresolver=le
+      - traefik.enable=false
 
   # No route through the gateway: administer it through an SSH tunnel to 127.0.0.1:4242 on the server
   unleash:
+    depends_on: !reset {}
     ports:
       - "127.0.0.1:4242:4242"
 

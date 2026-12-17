@@ -1,0 +1,19 @@
+# Stage and production only (compose.stage.yaml mounts this folder). Local uses traefik.yml and routes/.
+http:
+  middlewares:
+    # Attached to the websecure entrypoint, so every HTTPS answer carries these
+    security-headers:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
+        referrerPolicy: same-origin
+        # Nothing served from this gateway is meant to be framed: the chat widget's panel is served elsewhere
+        frameDeny: true
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      # A request without a host name we serve (a scan of the bare address) gets no certificate
+      sniStrict: true

@@ -150,14 +150,23 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | `compose.tools.yaml` | SonarQube and Microcks |
 | `env/local.env.example` | Becomes `.env`, which also selects the compose files |
 | `traefik/routes/` | One route per service running on the developer's machine |
+| `traefik/stage/` | Stage only: TLS options and the headers on every HTTPS answer |
 
 ## The API on stage
 
-`compose.stage.yaml` starts Keycloak with the realm `platform` (`keycloak/realm-platform.json`: the client
-`platform-core` and the role `platform-admin`, no users). Set `PLATFORM_CORE_CLIENT_SECRET` and `KEYCLOAK_URL` in
-`.env`, create the first user in the console through the SSH tunnel, then start the API from `platform-core`
-with `docker-compose.stage.yml` (needs `APP_IMAGE`, `API_HOST`, `OIDC_ISSUER_URI` and the database settings).
-Not yet run against a real server.
+Not yet run against a real server. Decisions: `INFRA_DECISIONS.md`, 10 to 16.
+
+1. Copy `env/stage.env.example` to `.env` on the server and fill every value. `ACME_CA_SERVER` is required.
+2. First start, and each release with a migration: `docker compose run --rm db-roles`. It runs the migrations,
+   then `roles.sql` and `vendor-databases.sql`. An ordinary `up` does neither.
+3. `docker compose up -d`. Keycloak imports the realm `platform` (`keycloak/realm-platform.json`) once, when it
+   does not exist; a later change to that file does not reach the server.
+4. Keycloak has no public route. Open its console through an SSH tunnel to `127.0.0.1:8180`, create the first
+   user there; Unleash is at `127.0.0.1:4242` the same way.
+5. Start `platform-core`, then `platform-bff`, each from its own repository with its `docker-compose.stage.yml`.
+
+Every HTTPS answer gets the headers in `traefik/stage/dynamic.yml` (HSTS, no sniffing, no framing); a service
+adds nothing for them. Only 80 and 443 are published.
 
 ## Branches and pull requests
 
