@@ -92,12 +92,53 @@ again after updating it.
 
 - The real widget: <http://chat-sim.platform.localhost/embed.html?key=KEY> loads it from
   <http://widget.platform.localhost> (service `widget-host`, same profile) the way a customer site would. Build
-  it first: `pnpm tokens` in the MVPDS clone (`FE/CHATWIDGET/MVPDS`, for the design-system tokens), then
+  it first: `pnpm build` in `FE/CHATWIDGET/platform-tenanthemes` (the design-system files), then
   `pnpm build` in `FE/CHATWIDGET/platform-widget`; the host mounts both build outputs. The widget site must allow
   `http://chat-sim.platform.localhost`. See that repository's README.
 
 Load test (50 visitors, 10 agents, its own tenant): `node tests/chat-load/chat-load.mjs`.
 With k6, including reconnects and pass/fail thresholds: `node tests/k6/run.mjs`. Realtime operations: [runbook](docs/runbooks/realtime.md).
+
+## Rehearsing a release locally
+
+Before any server or cloud account exists, two stand-ins let a package release and a widget deployment be
+proven on this machine (work item PRODUCTOPS-40). Neither is ever used on a server.
+
+```powershell
+docker compose --profile storage --profile release-sim up -d traefik seaweedfs verdaccio cdn-sim
+```
+
+| Stand-in | For | Where |
+|---|---|---|
+| Verdaccio | GitHub Packages | <http://localhost:4873> (a loopback port: Node on Windows does not resolve `*.localhost` names) |
+| Bucket `widget-local` in the local S3 store, behind nginx | The R2 bucket, its custom domain and the Cloudflare rules | <http://cdn.platform.localhost> |
+
+**Packages.** `bash scripts/verify-registry.sh` signs in with a throwaway user, checks the registry (a token is
+needed to read the `@brewflocktechnologies-ui` scope, a version cannot be published twice, other packages come
+from npmjs) and writes `release-sim/npmrc.local` (git-ignored). To install from or publish to the stand-in, use
+that file for one shell, the way CI uses the file `actions/setup-node` writes, and leave your own npm
+configuration alone:
+
+```bash
+export NPM_CONFIG_USERCONFIG="$(pwd -W 2>/dev/null || pwd)/release-sim/npmrc.local"
+```
+
+No repository commits a registry line for the scope: it would override this.
+
+**Widget files.** Upload with the same rclone commands as for R2 (remote type `s3`, provider `Other`, endpoint
+`http://127.0.0.1:8333`, `force_path_style = true`, the keys `S3_ACCESS_KEY` and `S3_SECRET_KEY` of `.env`),
+each pass with an explicit `Content-Type` and `Cache-Control`. Then check what is served against the build:
+
+```bash
+bash scripts/verify-cdn.sh http://cdn.platform.localhost ../../FE/CHATWIDGET/platform-widget/dist
+```
+
+It checks every file of the build (status, type, cache policy, `nosniff`, CORS, bytes equal to the build, a cache
+hit on the second request, the panel's Content-Security-Policy) and that a missing key is a plain 404. Against
+the real hostname the third argument is `cf-cache-status`. `release-sim/cdn.nginx.conf` says what the stand-in
+reproduces: caching by file type plus `/ds/**.json`, headers added at the edge, and a request with
+`X-Purge: 1` in place of a purge by URL. It cannot show Cloudflare's own purge, 404 caching, compression
+choice or rule limits: those need the real stage bucket.
 
 ## Everyday commands
 
@@ -130,6 +171,8 @@ Rebuild after the migrator's Java code changes: `docker compose build db-migrate
 | http://traefik.platform.localhost | Gateway dashboard |
 | http://chat-sim.platform.localhost/customer.html, `/agent.html` and `/embed.html` | Chat test pages (`--profile chat-sim`) |
 | http://widget.platform.localhost | The built chat widget and its tokens (`--profile chat-sim`) |
+| http://cdn.platform.localhost | Stand-in for the widget CDN (`--profile release-sim`) |
+| http://localhost:4873 | Stand-in for GitHub Packages (`--profile release-sim`) |
 | 127.0.0.1:5432 | Postgres, database `platform`, superuser `postgres` |
 | 127.0.0.1:4222, 127.0.0.1:8000 | NATS (`NATS_USER`, `NATS_PASSWORD` in `.env`); Centrifugo server API |
 | http://localhost:9001, http://localhost:8585 | SonarQube (`--profile quality`); Microcks (`--profile contract`) |
