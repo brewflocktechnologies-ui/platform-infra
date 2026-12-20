@@ -36,6 +36,15 @@
             "included.client.audience": "platform-core",
             "access.token.claim": "true"
           }
+        },
+        {
+          "name": "audience-platform-aiagent",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "platform-aiagent",
+            "access.token.claim": "true"
+          }
         }
       ]
     },
@@ -58,6 +67,15 @@
           "protocolMapper": "oidc-audience-mapper",
           "config": {
             "included.client.audience": "platform-core",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-platform-aiagent",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "platform-aiagent",
             "access.token.claim": "true"
           }
         }
