@@ -6,25 +6,41 @@
 # role passwords. On the first start and at each release with a migration:
 #   docker compose run --rm db-roles      (runs db-migrate first, then roles.sql and vendor-databases.sql)
 # Keycloak and Unleash restart until their databases exist.
+# Every container's log is rotated by Docker: without a limit the json-file driver grows until the disk is full
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
+    logging: *logging
     security_opt: ["no-new-privileges:true"]
+    # A clean shutdown needs time to checkpoint
+    stop_grace_period: 60s
+    shm_size: 256m
     # As compose.yaml, plus log_parameter_max_length=0: a slow statement is logged without its values (chat text,
     # e-mail addresses)
     command: ["postgres", "-c", "track_io_timing=on", "-c", "log_min_duration_statement=500", "-c", "log_parameter_max_length=0"]
 
   db-migrate:
+    logging: *logging
     profiles: ["db"]
     image: ${MIGRATOR_IMAGE:?Set MIGRATOR_IMAGE to the image built from platform-db}
 
   db-roles:
+    logging: *logging
     profiles: ["db"]
     volumes:
       # platform-db's deploy/ops/bootstrap, copied to the server
       - ${PLATFORM_DB_BOOTSTRAP_DIR:?Set PLATFORM_DB_BOOTSTRAP_DIR}:/bootstrap:ro
 
   traefik-socket-proxy:
+    logging: *logging
     image: tecnativa/docker-socket-proxy:3.4
+    read_only: true
+    tmpfs: [/run]
     restart: unless-stopped
     mem_limit: ${SOCKET_PROXY_MEM_LIMIT:-64m}
     security_opt: ["no-new-privileges:true"]
@@ -38,7 +54,11 @@ services:
       - traefik-docker
 
   traefik:
+    logging: *logging
     security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
     depends_on:
       - traefik-socket-proxy
     ports:
@@ -74,10 +94,17 @@ services:
       - traefik-docker
 
   nats:
+    logging: *logging
     security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    stop_grace_period: 30s
 
   centrifugo:
+    logging: *logging
     security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
     labels:
       - traefik.http.routers.centrifugo.entrypoints=websecure
       - traefik.http.routers.centrifugo.tls.certresolver=le
@@ -86,6 +113,7 @@ services:
   # reads the signing keys, both over the Docker network. KEYCLOAK_URL is only the issuer written into tokens.
   # The admin console is reached through an SSH tunnel to 127.0.0.1:8180 on the server.
   keycloak:
+    logging: *logging
     # The realm "platform": the clients and the platform-admin role, no users. Imported once, when it does not
     # exist: a later change to the file does not reach a server that has already started
     command: ["start", "--import-realm"]
@@ -103,8 +131,18 @@ services:
     labels:
       - traefik.enable=false
 
+  valkey:
+    logging: *logging
+
+  seaweedfs:
+    logging: *logging
+
+  storage-init:
+    logging: *logging
+
   # No route through the gateway: administer it through an SSH tunnel to 127.0.0.1:4242 on the server
   unleash:
+    logging: *logging
     depends_on: !reset {}
     ports:
       - "127.0.0.1:4242:4242"

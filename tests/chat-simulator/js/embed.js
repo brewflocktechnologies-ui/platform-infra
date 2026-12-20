@@ -1,5 +1,6 @@
 // Loads the chat widget on this page the way a customer's site would: one script tag with data attributes.
-// ?key=<widget key> loads it at once (for tests).
+// ?key=<widget key> loads it at once (for tests); ?widget=<origin> takes the widget from somewhere else, such as
+// the local CDN stand-in.
 const $ = id => document.getElementById(id);
 
 function load() {
@@ -23,4 +24,5 @@ function load() {
 $('load').addEventListener('submit', event => { event.preventDefault(); load(); });
 const params = new URLSearchParams(location.search);
 $('key').value = params.get('key') ?? sessionStorage.getItem('chat-sim.key') ?? '';
+if (params.get('widget')) $('widget').value = params.get('widget');
 if (params.get('key')) load();
