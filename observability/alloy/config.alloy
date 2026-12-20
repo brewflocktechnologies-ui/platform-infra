@@ -9,11 +9,19 @@ discovery.docker "containers" {
 discovery.relabel "containers" {
   targets = discovery.docker.containers.targets
 
-  // The platform's own compose projects, not whatever else runs on this Docker
+  // The platform's own compose projects, not whatever else runs on this Docker. Matched as
+  // "<project>;<service>", because the platform-aiagent project also holds five Langfuse containers
+  // (ClickHouse, MinIO, Redis and the two app containers) whose logs are noise we would keep for 72 hours.
+  // These regexes are fully anchored, so "platform-aiagent" does not match the separate RAGFlow project
+  // "platform-aiagent-ragflow": do not "fix" this into a prefix match.
   rule {
-    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
-    regex         = "platform-local|platform-core-service"
-    action        = "keep"
+    source_labels = [
+      "__meta_docker_container_label_com_docker_compose_project",
+      "__meta_docker_container_label_com_docker_compose_service",
+    ]
+    separator = ";"
+    regex     = "platform-local;.*|platform-core-service;.*|platform-aiagent;(?:agent-api|model-gateway)"
+    action    = "keep"
   }
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
@@ -25,6 +33,27 @@ discovery.relabel "containers" {
     regex         = "platform-core-service"
     target_label  = "service"
     replacement   = "platform-core"
+  }
+  // Name the agent's containers as Prometheus and the dashboard do, not as its Compose file does
+  rule {
+    source_labels = [
+      "__meta_docker_container_label_com_docker_compose_project",
+      "__meta_docker_container_label_com_docker_compose_service",
+    ]
+    separator    = ";"
+    regex        = "platform-aiagent;agent-api"
+    target_label = "service"
+    replacement  = "platform-aiagent"
+  }
+  rule {
+    source_labels = [
+      "__meta_docker_container_label_com_docker_compose_project",
+      "__meta_docker_container_label_com_docker_compose_service",
+    ]
+    separator    = ";"
+    regex        = "platform-aiagent;model-gateway"
+    target_label = "service"
+    replacement  = "platform-aiagent-gateway"
   }
   rule {
     target_label = "environment"

@@ -139,3 +139,24 @@ groups:
         expr: increase(alertmanager_notifications_failed_total[10m]) > 0 or increase(prometheus_notifications_errors_total[10m]) > 0
         labels: { severity: critical }
         annotations: { summary: "Alerts are not being delivered" }
+
+  # The AI agent service. Its counters are per instance and reset by a restart, so every rule here is
+  # rate- or increase-based. "It cannot be scraped" is already the infrastructure TargetDown rule above,
+  # which covers every job but platform-core: nothing agent-specific is needed for that.
+  - name: ai-agent
+    rules:
+      - alert: AgentWorkFailing
+        expr: increase(agent_work_failed_total[10m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: "Due work of kind {{ $labels.kind }} threw; find the work_failed log line" }
+      - alert: AgentRunsFailing
+        expr: >-
+          sum(rate(agent_runs_total{outcome="failed"}[10m]))
+          / sum(rate(agent_runs_total[10m])) > 0.10
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: "More than 10% of agent runs have failed for 15 minutes" }
+      - alert: AgentBudgetRefusals
+        expr: increase(agent_budget_refused_total[15m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: "A hard {{ $labels.scope }} budget limit refused an answer" }

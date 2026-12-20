@@ -1,0 +1,6 @@
+# platform-aiagent, container only: unlike platform-core it is never run from an IDE on the host,
+# so there is no host.docker.internal target. Port 9091 is published to no one; the container joins
+# platform-observability through its own compose.monitoring.yaml.
+scrape_configs:
+  - job_name: platform-aiagent
+    static_configs: [{ targets: ["platform-aiagent:9091"] }]

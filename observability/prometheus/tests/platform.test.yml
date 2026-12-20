@@ -69,3 +69,40 @@ tests:
       - eval_time: 2m
         alertname: NatsUnavailable
         exp_alerts: []
+
+  # The AI agent: one piece of work throws, and failed runs stay above a tenth for a quarter of an hour
+  - interval: 1m
+    input_series:
+      - series: 'agent_work_failed_total{job="platform-aiagent", kind="expiry"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'agent_runs_total{job="platform-aiagent", outcome="failed"}'
+        values: '0+1x20'
+      - series: 'agent_runs_total{job="platform-aiagent", outcome="completed"}'
+        values: '0+2x20'
+      - series: 'agent_budget_refused_total{job="platform-aiagent", scope="TENANT"}'
+        values: '0x15 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AgentWorkFailing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: AgentWorkFailing
+        exp_alerts:
+          - exp_labels: { severity: warning, job: platform-aiagent, kind: expiry }
+            exp_annotations: { summary: "Due work of kind expiry threw; find the work_failed log line" }
+      - eval_time: 10m
+        alertname: AgentRunsFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: AgentRunsFailing
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "More than 10% of agent runs have failed for 15 minutes" }
+      - eval_time: 10m
+        alertname: AgentBudgetRefusals
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: AgentBudgetRefusals
+        exp_alerts:
+          - exp_labels: { severity: warning, job: platform-aiagent, scope: TENANT }
+            exp_annotations: { summary: "A hard TENANT budget limit refused an answer" }
