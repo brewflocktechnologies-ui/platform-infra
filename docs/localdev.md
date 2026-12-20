@@ -263,7 +263,33 @@ merge. Details: the root `CLAUDE.md` of the platform and each repository's own `
 Use `bash scripts/...` for every script, `cp` for copies, and the same Docker commands. `*.localhost` names resolve in
 browsers on both. Everything else is as above; Docker Desktop (macOS) needs the same 8 GB.
 
-## 10. What is not in this setup yet
+## 10. The AI agent console
+
+The AI agent service (`AI/platform-aiagent`) has its own small console on its own host, and signs people in
+through this BFF. It is not part of the dashboard.
+
+1. Start this stack with the cache and identity parts, which the BFF needs: `bash scripts/up-local.sh cache identity`.
+2. Start the agent, once per machine with its database login: in `AI/platform-aiagent`, copy `.env.example`
+   to `.env` and set `AGENT_DB_PASSWORD`, then `uv run tasks.py db-role` and `uv run tasks.py up`.
+   `uv run tasks.py doctor` says what is missing if it will not start.
+3. Open <http://agent.platform.localhost>. It should say "Service is ready."
+4. Sign in with a test user — `admin@example.test` and the test password from this repository's `.env`.
+5. The console asks for a workspace. Paste the id of one you are a member of. To find one:
+
+   ```bash
+   docker compose exec -T postgres psql -U postgres -d platform -tAc \
+     "SELECT t.id, t.name FROM platform.tenant t JOIN platform.tenant_membership m ON m.tenant_id = t.id
+      JOIN platform.external_identity e ON e.user_id = m.user_id WHERE e.subject IS NOT NULL LIMIT 5"
+   ```
+
+   A workspace you are not a member of is refused: the id is only a request, and the database decides.
+6. **New conversation**, ask it something ("What time is it?"), and the answer should appear word by word.
+7. Ask it to remember something ("Please remember that my plan is Team"). It stops and asks; press
+   **Confirm**, and it finishes and saves. That is the approval path.
+
+The same path without a browser, as a check: `uv run tasks.py console-check` in the agent's repository.
+
+## 11. What is not in this setup yet
 
 There is no production deployment (see `docs/architecture/production-architecture.html`), no self-service sign-up
-(accounts are made by a platform administrator in Keycloak), and the AI agent platform is not connected.
+(accounts are made by a platform administrator in Keycloak), and `AI/platform-synkora` is not connected (the other agent service, `AI/platform-aiagent`, is: section 10).
