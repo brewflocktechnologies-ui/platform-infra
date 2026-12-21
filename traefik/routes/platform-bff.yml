@@ -1,7 +1,9 @@
 # Traefik routes for platform-bff (BE/platform-bff) running on the host (mvn spring-boot:run). It shares the host
 # name of the dashboard, so the browser sees one origin and needs no CORS: /bff goes to the BFF, the rest to the
-# dashboard (platform-agentweb.yml). When the BFF runs as a container, its compose labels define routers with a
-# higher priority on the same paths, so the container wins while it is up.
+# dashboard (platform-agentweb.yml). The AI agent's console (agent.platform.localhost, served by the agent's own
+# container) gets the same treatment, so it signs in through the BFF and no token reaches the browser.
+# When the BFF runs as a container, its compose labels define routers with a higher priority on the same paths,
+# so the container wins while it is up.
 http:
   routers:
     platform-bff-host:
@@ -33,6 +35,28 @@ http:
       middlewares:
         - bff-lookup-rate
         - bff-body-limit
+    # The AI agent's console (AI/platform-aiagent, ADR-0014). No bff-body-limit here: the agent answers as
+    # server-sent events through /bff/agent/**, and Traefik's buffering middleware holds the whole response back
+    # until the service is done (measured: five one-second events arrived together), which kills the stream.
+    # The gateway therefore sets no body limit on this host; the BFF and the agent cap request sizes themselves.
+    platform-bff-agent-host:
+      rule: Host(`agent.platform.localhost`) && PathPrefix(`/bff`)
+      entryPoints:
+        - web
+      service: platform-bff-host
+      # Higher than the agent container's own router, which takes everything but /api on this host and sets no
+      # priority, so Traefik gives it the length of its rule (55 as it stands). A BFF container's labels must go
+      # higher still on this host, above 61, to win while it is up.
+      priority: 60
+    # Signing in: the same per-address limit as the dashboard's
+    platform-bff-agent-host-login:
+      rule: Host(`agent.platform.localhost`) && Path(`/bff/login`)
+      entryPoints:
+        - web
+      service: platform-bff-host
+      priority: 61
+      middlewares:
+        - bff-login-rate
   middlewares:
     bff-lookup-rate:
       rateLimit:

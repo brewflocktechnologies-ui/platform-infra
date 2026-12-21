@@ -37,13 +37,28 @@ docker exec platform-keycloak bash -c '
       id=$($kc create clients -r platform-dev -i --config $cfg -s clientId=platform-bff -s enabled=true \
           -s publicClient=false -s standardFlowEnabled=false -s directAccessGrantsEnabled=true \
           -s serviceAccountsEnabled=false -s "secret=$PLATFORM_BFF_CLIENT_SECRET")
-      $kc create clients/$id/protocol-mappers/models -r platform-dev --config $cfg -s name=audience-platform-core \
-          -s protocol=openid-connect -s protocolMapper=oidc-audience-mapper \
-          -s "config.\"included.client.audience\"=platform-core" -s "config.\"access.token.claim\"=true"
   else
       # Keep the secret equal to the one in the stack settings
       $kc update clients/$id -r platform-dev --config $cfg -s "secret=$PLATFORM_BFF_CLIENT_SECRET"
   fi
+  # Audiences the tokens must carry: platform-core and the AI agent service (PRODUCTOPS-52). Both clients mint
+  # tokens that reach both services, so both get both mappers. Added here as well as in the realm file, because
+  # the realm file is read only when the realm is created.
+  for client in platform-core platform-bff; do
+      cid=$($kc get clients -r platform-dev -q clientId=$client --config $cfg --fields id --format csv --noquotes | head -1)
+      [ -z "$cid" ] && continue
+      # platform-core is a client of the realm, so its audience is added by client id; the agent service has no
+      # client of its own, and an audience mapper naming a client that does not exist adds nothing (measured),
+      # so its audience is a plain string
+      for aud in "platform-core:included.client.audience" "platform-aiagent:included.custom.audience"; do
+          name=${aud%%:*}; key=${aud##*:}
+          $kc get clients/$cid/protocol-mappers/models -r platform-dev --config $cfg --fields name --format csv --noquotes \
+              | grep -qx "audience-$name" && continue
+          $kc create clients/$cid/protocol-mappers/models -r platform-dev --config $cfg -s name=audience-$name \
+              -s protocol=openid-connect -s protocolMapper=oidc-audience-mapper \
+              -s "config.\"$key\"=$name" -s "config.\"access.token.claim\"=true"
+      done
+  done
   # Five wrong passwords lock an account for a growing wait (Keycloak brute-force detection)
   $kc update realms/platform-dev --config $cfg -s bruteForceProtected=true -s failureFactor=5 \
       -s maxFailureWaitSeconds=900 -s waitIncrementSeconds=60
