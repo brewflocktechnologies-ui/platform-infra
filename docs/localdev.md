@@ -190,6 +190,7 @@ showing it, use the command under the tables.
 | Account (e-mail) | Role | Password: variable in file |
 |---|---|---|
 | `admin@example.test` | platform administrator: sees the Tenants menu, creates tenants | `KEYCLOAK_TEST_USER_PASSWORD` in `INFRA\platform-infra\.env` |
+| `madhusudhan@brewflock.com`, `sriniketh@brewflock.com` | platform administrators, created by `scripts/keycloak-dev-users.sh` only when their password is set | `KEYCLOAK_MADHUSUDHAN_PASSWORD`, `KEYCLOAK_SRINIKETH_PASSWORD` in the shell that runs the script (not in a file) |
 | `dev@example.test` | ordinary developer user (no platform-admin role) | same |
 | `agent01@example.test` to `agent10@example.test` | support agents (chat tests) | same |
 | `customer01@example.test` | a signed-in customer (chat tests) | same |
