@@ -16,7 +16,7 @@
 
 | # | Decision | Why |
 |---|---|---|
-| 10 | On stage Keycloak has no route through the gateway (`traefik.enable=false`). `KEYCLOAK_URL` is only the issuer written into tokens | no browser calls Keycloak: platform-bff signs people in and platform-core reads the keys, both over the Docker network. A public sign-in page and token endpoint with no user is only attack surface |
+| 10 | On stage Keycloak has no route through the gateway (`traefik.enable=false`). `KEYCLOAK_URL` is only the issuer written into tokens | no browser calls Keycloak: the BFF signs people in and platform-core reads the keys, both over the Docker network. A public sign-in page and token endpoint with no user is only attack surface |
 | 11 | `ACME_CA_SERVER` is required on stage, with no default (amends 6) | a server that silently used the staging directory would serve certificates no browser trusts |
 | 12 | Stage Traefik reads one file, `traefik/stage/dynamic.yml`: TLS options (1.2 minimum, strict SNI) and the `security-headers` middleware, attached to the `websecure` entrypoint | TLS options cannot be set by labels, and a middleware on the entrypoint covers the routers of every repository without each naming it |
 | 13 | On stage `db-migrate` and `db-roles` are the profile `db`, run on purpose (`docker compose run --rm db-roles`); Keycloak and Unleash no longer wait for them | an ordinary `up` must not migrate, and `roles.sql` resets role passwords each time it runs |
