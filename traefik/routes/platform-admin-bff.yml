@@ -1,4 +1,4 @@
-# Traefik routes for platform-bff (BE/platform-bff) running on the host (mvn spring-boot:run). It shares the host
+# Traefik routes for platform-admin-bff (BE/BFF/platform-admin-bff) running on the host (go run). It shares the host
 # name of the dashboard, so the browser sees one origin and needs no CORS: /bff goes to the BFF, the rest to the
 # dashboard (platform-agentweb.yml). The AI agent's console (agent.platform.localhost, served by the agent's own
 # container) gets the same treatment, so it signs in through the BFF and no token reaches the browser.
@@ -6,31 +6,31 @@
 # so the container wins while it is up.
 http:
   routers:
-    platform-bff-host:
+    platform-admin-bff-host:
       rule: Host(`agentweb.platform.localhost`) && PathPrefix(`/bff`)
       entryPoints:
         - web
-      service: platform-bff-host
+      service: platform-admin-bff-host
       priority: 2
       middlewares:
         - bff-body-limit
     # Signing in: limited per source address (429), on top of Keycloak's lock after repeated wrong passwords
-    platform-bff-host-login:
+    platform-admin-bff-host-login:
       rule: Host(`agentweb.platform.localhost`) && Path(`/bff/login`)
       entryPoints:
         - web
-      service: platform-bff-host
+      service: platform-admin-bff-host
       priority: 3
       middlewares:
         - bff-login-rate
         - bff-body-limit
     # Looking a person up by e-mail (adding a team member): limited per source address, so the directory cannot be
     # probed; platform-core also allows it only to those who may add members
-    platform-bff-host-lookup:
+    platform-admin-bff-host-lookup:
       rule: Host(`agentweb.platform.localhost`) && Path(`/bff/api/v1/memberships/lookup`)
       entryPoints:
         - web
-      service: platform-bff-host
+      service: platform-admin-bff-host
       priority: 4
       middlewares:
         - bff-lookup-rate
@@ -39,21 +39,21 @@ http:
     # server-sent events through /bff/agent/**, and Traefik's buffering middleware holds the whole response back
     # until the service is done (measured: five one-second events arrived together), which kills the stream.
     # The gateway therefore sets no body limit on this host; the BFF and the agent cap request sizes themselves.
-    platform-bff-agent-host:
+    platform-admin-bff-agent-host:
       rule: Host(`agent.platform.localhost`) && PathPrefix(`/bff`)
       entryPoints:
         - web
-      service: platform-bff-host
+      service: platform-admin-bff-host
       # Higher than the agent container's own router, which takes everything but /api on this host and sets no
       # priority, so Traefik gives it the length of its rule (55 as it stands). A BFF container's labels must go
       # higher still on this host, above 61, to win while it is up.
       priority: 60
     # Signing in: the same per-address limit as the dashboard's
-    platform-bff-agent-host-login:
+    platform-admin-bff-agent-host-login:
       rule: Host(`agent.platform.localhost`) && Path(`/bff/login`)
       entryPoints:
         - web
-      service: platform-bff-host
+      service: platform-admin-bff-host
       priority: 61
       middlewares:
         - bff-login-rate
@@ -66,15 +66,15 @@ http:
       rateLimit:
         average: 2
         burst: 10
-    # No JSON of the API is larger. Keep in step with platform-bff's compose labels
+    # No JSON of the API is larger. Keep in step with platform-admin-bff's compose labels
     bff-body-limit:
       buffering:
         maxRequestBodyBytes: 65536
   services:
-    platform-bff-host:
+    platform-admin-bff-host:
       loadBalancer:
         servers:
-          # Must match PORT in platform-bff's .env
+          # Must match PORT in platform-admin-bff's .env
           - url: http://host.docker.internal:8082
         healthCheck:
           path: /actuator/health/readiness

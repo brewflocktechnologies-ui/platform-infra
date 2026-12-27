@@ -8,7 +8,7 @@ identity, messaging) plus the services and the dashboard.
 
 ```
 Browser ─► Traefik (:80) ─┬─ agentweb.platform.localhost ─► dashboard (Vite dev server, :5173)
-                          │                     └─ /bff ─► platform-bff ─► Keycloak, Valkey, platform-core
+                          │                     └─ /bff ─► platform-admin-bff ─► Keycloak, Valkey, platform-core
                           ├─ api.platform.localhost ─────► platform-core ─► PostgreSQL, NATS, Centrifugo, Unleash
                           └─ auth.platform.localhost ────► Keycloak
 ```
@@ -22,7 +22,8 @@ Browser ─► Traefik (:80) ─┬─ agentweb.platform.localhost ─► dashbo
 | GitHub account in the `brewflocktechnologies-ui` organization | | the repositories, and the design-system package |
 | Node.js | 22.12 or newer (24 works) | the dashboard and the chat test tools |
 | pnpm | 10.19, through Corepack: `corepack enable` then `corepack prepare pnpm@10.19.0 --activate` | the dashboard |
-| JDK 25 and Maven | JDK 25, Maven 3.9 | only to run or test `platform-core` and `platform-bff` outside Docker (`mvn verify`) |
+| JDK 25 and Maven | JDK 25, Maven 3.9 | only to run or test `platform-core` outside Docker (`mvn verify`) |
+| Go | 1.27.5 | only to run or test `platform-admin-bff` outside Docker (`go test ./...`) |
 | Bruno (optional) | current | the API collection in `platform-core/BRUNO` |
 
 Ports 80, 5432, 5173, 6379 and 8180 must be free (stop local web servers and PostgreSQL).
@@ -37,7 +38,7 @@ mkdir E:\AGENTICAI-SUPPORT-PLATFORM; cd E:\AGENTICAI-SUPPORT-PLATFORM
 git clone https://github.com/brewflocktechnologies-ui/platform-infra.git INFRA\platform-infra
 git clone https://github.com/brewflocktechnologies-ui/platform-db.git    DB\platform-db
 git clone https://github.com/brewflocktechnologies-ui/platform-core.git  BE\platform-core
-git clone https://github.com/brewflocktechnologies-ui/platform-bff.git   BE\platform-bff
+git clone https://github.com/brewflocktechnologies-ui/platform-admin-bff.git BE\BFF\platform-admin-bff
 git clone https://github.com/brewflocktechnologies-ui/platform-agentweb.git FE\DASHBOARD\platform-agentweb
 ```
 
@@ -55,13 +56,13 @@ Resulting layout:
   INFRA/platform-infra      the stack, the gateway routes, scripts, this guide
   DB/platform-db            migrations and roles (the stack reads them from here)
   BE/platform-core          the core API
-  BE/platform-bff           sign-in and the API proxy for web apps
+  BE/BFF/platform-admin-bff sign-in and the API proxy for web apps
   FE/DASHBOARD/platform-agentweb   the dashboard
 ```
 
 **Branches.** Work starts from `dev`. While the PRODUCTOPS-19 and PRODUCTOPS-30 pull requests are not merged into
 `dev`, the registry, sign-in and tenant screens live on their story branches: check out `story/PRODUCTOPS-30` in
-`platform-core`, `platform-bff`, `platform-infra` and `platform-agentweb`, and `story/PRODUCTOPS-19` in `platform-db`
+`platform-core`, `platform-infra` and `platform-agentweb`, and `story/PRODUCTOPS-19` in `platform-db`
 (`git switch <branch>` in each folder). After they are merged, use `dev` everywhere.
 
 ## 3. Settings and secrets: take them from the master laptop
@@ -78,7 +79,7 @@ by e-mail, chat or git, and delete it after use.**
    | `INFRA\platform-infra\.env` | passwords and secrets of the whole stack |
    | `BE\platform-core\.env` | the core API's settings |
    | `BE\platform-core\BRUNO\.env` | the Bruno collection's secrets |
-   | `BE\platform-bff\.env` | the BFF's settings and its Keycloak client secret |
+   | `BE\BFF\platform-admin-bff\.env` | the BFF's settings and its Keycloak client secret |
    | `DB\platform-db\.env` | database login for migrations, and the work-item token |
    | `FE\DASHBOARD\platform-agentweb\.env` | only `VITE_BFF_BASE=/bff` |
 
@@ -89,13 +90,13 @@ by e-mail, chat or git, and delete it after use.**
 To rebuild the zip on the master laptop after settings changed (PowerShell, from the platform root):
 
 ```powershell
-$f='INFRA\platform-infra\.env','BE\platform-core\.env','BE\platform-core\BRUNO\.env','BE\platform-bff\.env','DB\platform-db\.env','FE\DASHBOARD\platform-agentweb\.env'
+$f='INFRA\platform-infra\.env','BE\platform-core\.env','BE\platform-core\BRUNO\.env','BE\BFF\platform-admin-bff\.env','DB\platform-db\.env','FE\DASHBOARD\platform-agentweb\.env'
 Compress-Archive -Path $f -DestinationPath "$HOME\Documents\platform-dev-env.zip" -Force   # keeps the folder structure
 ```
 
 *Without the master laptop* (a fresh, separate environment with its own secrets): run
 `powershell -ExecutionPolicy Bypass -File INFRA\platform-infra\scripts\bootstrap.ps1 -WithCore`. It writes the stack's
-and `platform-core`'s `.env` with generated secrets. Then create `BE\platform-bff\.env` from its `.env.example` and
+and `platform-core`'s `.env` with generated secrets. Then create `BE\BFF\platform-admin-bff\.env` from its `.env.example` and
 fill `KEYCLOAK_CLIENT_SECRET` with `PLATFORM_BFF_CLIENT_SECRET` and `VALKEY_PASSWORD` from the stack's `.env`
 (never print them: open the files in an editor). Create `FE\DASHBOARD\platform-agentweb\.env` with `VITE_BFF_BASE=/bff`.
 
@@ -131,16 +132,16 @@ docker compose up -d --build app
 Wait until `curl.exe -s -o NUL -w "%{http_code}" -H "Host: api.platform.localhost" http://127.0.0.1/actuator/health/readiness`
 prints `200`.
 
-**3. platform-bff:**
+**3. platform-admin-bff** (the Go BFF; a Java `platform-bff` container from before can be stopped):
 
 ```powershell
-cd E:\AGENTICAI-SUPPORT-PLATFORM\BE\platform-bff
-docker compose up -d --build app
+cd E:\AGENTICAI-SUPPORT-PLATFORM\BE\BFF\platform-admin-bff
+docker compose up -d --build --wait
 ```
 
 Check: `curl.exe -s -H "Host: agentweb.platform.localhost" http://127.0.0.1/bff/session` prints `{"authenticated":false}`.
 Run the BFF as a container (it reaches platform-core by name). The platform-core container publishes no port, so a BFF
-started on the host with `mvn spring-boot:run` cannot reach it and sign-in answers "not available".
+started on the host with `go run ./cmd/platform-admin-bff` cannot reach it and sign-in answers "not available".
 
 **4. The dashboard** (needs the design-system package, step 5):
 
@@ -208,12 +209,12 @@ sign-in cannot complete those. Five wrong tries lock an account for a while.
 | PostgreSQL, 127.0.0.1:5432, database `platform` | `postgres` (administration only) | `POSTGRES_PASSWORD` in the stack `.env` |
 | PostgreSQL, the application's login | `platform_app` | `PLATFORM_APP_PASSWORD` in the stack `.env`, equal to `DB_PASSWORD` in `BE\platform-core\.env` |
 | PostgreSQL, migrations | `platform_migrator` | `PLATFORM_MIGRATOR_PASSWORD` in the stack `.env` |
-| Valkey (sessions, cache) | none | `VALKEY_PASSWORD` in the stack `.env` (also in `BE\platform-bff\.env`) |
+| Valkey (sessions, cache) | none | `VALKEY_PASSWORD` in the stack `.env` (also in `BE\BFF\platform-admin-bff\.env`) |
 | NATS | `NATS_USER` (default `platform`) | `NATS_PASSWORD` in the stack `.env` |
 | Centrifugo (realtime) | API key and token secret | `CENTRIFUGO_API_KEY`, `CENTRIFUGO_TOKEN_SECRET` in the stack `.env` |
 | Object storage (SeaweedFS S3) | `S3_ACCESS_KEY` | `S3_SECRET_KEY` in the stack `.env` |
 | platform-core service client (Keycloak) | client `platform-core` | `PLATFORM_CORE_CLIENT_SECRET` in the stack `.env` and the Bruno `.env` |
-| platform-bff client (Keycloak) | client `platform-bff` | `PLATFORM_BFF_CLIENT_SECRET` in the stack `.env`, same value as `KEYCLOAK_CLIENT_SECRET` in `BE\platform-bff\.env` |
+| platform-bff client (Keycloak) | client `platform-bff` | `PLATFORM_BFF_CLIENT_SECRET` in the stack `.env`, same value as `KEYCLOAK_CLIENT_SECRET` in `BE\BFF\platform-admin-bff\.env` |
 | platform-core actuator (health details, metrics) | user `admin` | `ADMIN_PASSWORD` in `BE\platform-core\.env` |
 | Plane work items | workspace `ai-support-platform` | token `PLANE_PAT` in `DB\platform-db\.env` (never print or share) |
 
@@ -230,10 +231,10 @@ For a quick token for scripts: `node INFRA\platform-infra\tests\chat-setup.mjs t
 
 | Task | Command |
 |---|---|
-| Stop everything, keep data | in each of `BE\platform-bff`, `BE\platform-core`: `docker compose stop app`; in `INFRA\platform-infra`: `docker compose --profile observability --profile cache --profile identity --profile flags --profile storage --profile tools stop` |
+| Stop everything, keep data | in each of `BE\BFF\platform-admin-bff`, `BE\platform-core`: `docker compose stop app`; in `INFRA\platform-infra`: `docker compose --profile observability --profile cache --profile identity --profile flags --profile storage --profile tools stop` |
 | Start again | the commands of step 4 (the images are kept, so it is fast) |
 | API tests | `cd BE\platform-core; mvn verify` (needs Docker; reads `DB\platform-db` for the schema) |
-| BFF tests | `cd BE\platform-bff; mvn verify` |
+| BFF tests | `cd BE\BFF\platform-admin-bff; go test ./...` (integration and contract tests: its `docs/operations/LOCAL_DEVELOPMENT.md`) |
 | Dashboard checks | `pnpm check`, then `pnpm test:e2e` (run `pnpm exec playwright install chromium` once) |
 | Manual API calls | open `BE\platform-core\BRUNO` in Bruno, environment `Local Gateway` |
 | A token for scripts | `node INFRA\platform-infra\tests\chat-setup.mjs token admin` |
@@ -251,7 +252,7 @@ merge. Details: the root `CLAUDE.md` of the platform and each repository's own `
 | Gateway answers 502 or 503 | The service behind it is not up. `docker ps`, then read `docker logs <name> --tail 50` |
 | `agentweb.platform.localhost` answers 404 | Traefik did not notice a new route file (Docker Desktop on Windows): `docker restart platform-traefik` |
 | `agentweb.platform.localhost` answers 502 | The dashboard dev server is not running, or runs without `--host 0.0.0.0` |
-| Sign-in says "not available" | The BFF cannot reach Keycloak, platform-core or Valkey: `docker logs platform-bff --tail 30`. Is platform-core running as a container? |
+| Sign-in says "not available" | The BFF cannot reach Keycloak, platform-core or Valkey: `docker logs platform-admin-bff --tail 30`. Is platform-core running as a container? |
 | Sign-in says "Wrong e-mail or password" for a good password | Five wrong tries lock the account for a while (Keycloak). Wait, or unlock the user in the Keycloak console |
 | `pnpm install` fails with 401 or 404 for `@brewflocktechnologies-ui` | No or wrong package token (step 5) |
 | `password authentication failed` or `role "platform_app" does not exist` | `.env` files out of step with each other. Use the zip as it is, and run `docker compose up -d` in `INFRA\platform-infra` again |

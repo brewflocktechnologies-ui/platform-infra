@@ -109,7 +109,7 @@ services:
       - traefik.http.routers.centrifugo.entrypoints=websecure
       - traefik.http.routers.centrifugo.tls.certresolver=le
 
-  # Not reachable from the internet: no browser calls Keycloak. platform-bff signs people in and platform-core
+  # Not reachable from the internet: no browser calls Keycloak. The BFF signs people in and platform-core
   # reads the signing keys, both over the Docker network. KEYCLOAK_URL is only the issuer written into tokens.
   # The admin console is reached through an SSH tunnel to 127.0.0.1:8180 on the server.
   keycloak:
