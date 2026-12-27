@@ -31,6 +31,13 @@ http:
       middlewares:
         - chat-bootstrap-rate
         - chat-body-limit
+    # gRPC (HTTP/2 without TLS) to the same process, port GRPC_PORT of platform-core's .env
+    platform-core-host-grpc:
+      rule: Host(`grpc.platform.localhost`)
+      entryPoints:
+        - web
+      service: platform-core-host-grpc
+      priority: 1
   middlewares:
     # Requests per second (average) and burst. Keep in step with platform-core's compose labels.
     chat-widget-rate:
@@ -58,3 +65,7 @@ http:
           path: /actuator/health/readiness
           interval: 10s
           timeout: 3s
+    platform-core-host-grpc:
+      loadBalancer:
+        servers:
+          - url: h2c://host.docker.internal:9095
