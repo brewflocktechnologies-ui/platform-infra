@@ -240,3 +240,7 @@ A database for tests is another database in the same Postgres (`platform_e2e`), 
 ## Not here yet
 
 Service images (developers build or run services from source until CI publishes them), a server overlay, TLS and backups. See the phases in [PROPOSAL.md](PROPOSAL.md).
+
+## Skills
+
+Skills live in the central `platform-skills` plugin ([brewflocktechnologies-ui/platform-skills](https://github.com/brewflocktechnologies-ui/platform-skills)), not in this repository. Load it with `claude --plugin-dir <your clone>`, or set `CLAUDE_CODE_PLUGIN_DIRS` to the clone. Invoke a skill as `platform-skills:<name>`. For this repository: `platform-skills:platform-infra-stack` and `platform-skills:chat-load-testing`.
