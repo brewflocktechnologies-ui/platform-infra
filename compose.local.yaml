@@ -57,8 +57,8 @@ services:
       - traefik.http.routers.chat-sim.entrypoints=web
       - traefik.http.services.chat-sim.loadbalancer.server.port=80
 
-  # The chat widget build (platform-widget: dist/embed, and the design-system files built by platform-tenanthemes:
-  # dist/ds) on an origin of its own, as a CDN would serve it. Local only.  docker compose --profile chat-sim up -d
+  # The chat widget build (platform-widget: dist/embed, and the Default design system and web fonts built by
+  # platform-designtokens: dist/ds, dist/fonts) on an origin of its own, as a CDN would serve it. Local only.  docker compose --profile chat-sim up -d
   widget-host:
     image: nginx:1.30.9-alpine
     container_name: platform-widget-host
@@ -68,7 +68,8 @@ services:
     volumes:
       - ./widget/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ../../FE/CHATWIDGET/platform-widget/dist/embed:/srv/embed:ro
-      - ../../FE/CHATWIDGET/platform-tenanthemes/dist/ds:/srv/ds:ro
+      - ../../FE/CHATWIDGET/platform-designtokens/dist/ds:/srv/ds:ro
+      - ../../FE/CHATWIDGET/platform-designtokens/dist/fonts:/srv/fonts:ro
     networks:
       - platform-local
     labels:
